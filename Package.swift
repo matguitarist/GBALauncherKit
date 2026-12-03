@@ -1,0 +1,31 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+/// What my Game Boy Advance launchers share: a game's ROM check, its build from pinned sources with
+/// gbarecomp on the player's Mac, profiles and saves, and the game's own settings files. Each launcher
+/// brings its games, their recipes and their patches.
+let package = Package(
+    name: "GBALauncherKit",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "GBALauncherKit", targets: ["GBALauncherKit"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/matguitarist/LogKit", from: "0.6.0"),
+        .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.2.1"),
+        .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.2.0"),
+        .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.2.0"),
+        .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.1.0"),
+    ],
+    targets: [
+        .target(name: "GBALauncherKit", dependencies: [.product(name: "LogKit", package: "LogKit"),
+                                                       .product(name: "ProcessKit", package: "ProcessKit"),
+                                                       .product(name: "ArchiveKit", package: "ArchiveKit"),
+                                                       .product(name: "DownloadKit", package: "DownloadKit"),
+                                                       .product(name: "ShaderKit", package: "ShaderKit")]),
+        .testTarget(name: "GBALauncherKitTests", dependencies: ["GBALauncherKit", .product(name: "ProcessKit", package: "ProcessKit"),
+                                                                .product(name: "DownloadKit", package: "DownloadKit"),
+                                                                .product(name: "LogKit", package: "LogKit"),
+                                                                .product(name: "ShaderKit", package: "ShaderKit")]),
+    ]
+)
