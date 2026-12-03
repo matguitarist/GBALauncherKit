@@ -222,9 +222,9 @@ public struct GameBuilder: Sendable {
         try await run(.generate, tools.cmake, ["--build", generatorBuild.path, "--target", "gba_recompile", "--parallel", "\(jobs)"], cancel: cancel, log: log)
     }
 
-    /// The game's code from the ROM, into the title's `generated/cart` where its CMakeLists looks.
+    /// The game's code from the ROM, into the folder where the title's CMakeLists looks (`recipe.generatedFolder`).
     func generate(rom: URL, cancel: Shell.CancelFlag?, log: @escaping @Sendable (String) -> Void) async throws {
-        let cart = source.appending(path: "generated/cart", directoryHint: .isDirectory)
+        let cart = source.appending(path: recipe.generatedFolder, directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: cart)
         try await run(.generate, recompiler, ["--rom", rom.path] + recipe.generatorArguments + ["--out", cart.path, "--max-functions", "65536"],
                       directory: source, cancel: cancel, log: log)

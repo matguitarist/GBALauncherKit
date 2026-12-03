@@ -19,6 +19,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: home) }
         #expect(try SaveImport.read(home.appending(path: "good.srm")).count == 32_768)
         #expect(throws: SaveImport.Problem.wrongSize(8_192)) { try SaveImport.read(home.appending(path: "short.sav")) }
+        #expect(try SaveImport.read(home.appending(path: "short.sav"), size: 8_192).count == 8_192)
         #expect(throws: SaveImport.Problem.unreadable) { try SaveImport.read(home.appending(path: "gone.sav")) }
     }
 

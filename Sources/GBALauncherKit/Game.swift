@@ -26,6 +26,9 @@ public struct Game: Hashable, Codable, Sendable, Identifiable {
     public var port: String
     /// The names front-ends and No-Intro give the supported ROM, used to find the player's art and saves.
     public var releaseNames: [String]
+    /// The battery save's size in bytes, as the port and emulators write it: 32 KiB of SRAM for the
+    /// Metroids, 8 KiB of EEPROM for The Minish Cap.
+    public var saveSize: Int
     /// The game's own on/off sound options, written to config.ini and passed as variables.
     public var soundSwitches: [GameSwitch]
 
@@ -33,7 +36,7 @@ public struct Game: Hashable, Codable, Sendable, Identifiable {
 
     public init(rawValue: String, name: String, romName: String, gameCode: String, size: Int, sha1: String,
                 retroAchievementsHash: String, fileName: String, saveFileName: String, port: String,
-                releaseNames: [String], soundSwitches: [GameSwitch] = []) {
+                releaseNames: [String], saveSize: Int = 32_768, soundSwitches: [GameSwitch] = []) {
         self.rawValue = rawValue
         self.name = name
         self.romName = romName
@@ -45,6 +48,7 @@ public struct Game: Hashable, Codable, Sendable, Identifiable {
         self.saveFileName = saveFileName
         self.port = port
         self.releaseNames = releaseNames
+        self.saveSize = saveSize
         self.soundSwitches = soundSwitches
     }
 
