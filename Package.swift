@@ -11,6 +11,8 @@ let package = Package(
         .library(name: "GBALauncherKit", targets: ["GBALauncherKit"]),
     ],
     dependencies: [
+        // Profile names and files, save backups, shared by my game launchers.
+        .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.1.1"),
         .package(url: "https://github.com/matguitarist/LogKit", from: "0.6.0"),
         .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.2.1"),
         .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.2.0"),
@@ -18,7 +20,8 @@ let package = Package(
         .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.1.0"),
     ],
     targets: [
-        .target(name: "GBALauncherKit", dependencies: [.product(name: "LogKit", package: "LogKit"),
+        .target(name: "GBALauncherKit", dependencies: [.product(name: "LauncherKit", package: "LauncherKit"),
+                                                       .product(name: "LogKit", package: "LogKit"),
                                                        .product(name: "ProcessKit", package: "ProcessKit"),
                                                        .product(name: "ArchiveKit", package: "ArchiveKit"),
                                                        .product(name: "DownloadKit", package: "DownloadKit"),
