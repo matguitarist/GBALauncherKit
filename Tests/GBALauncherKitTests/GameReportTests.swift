@@ -55,6 +55,15 @@ import Testing
         #expect(throws: GameReport.Failure.nothingToReport) { try GameReport.makeZip(files: [], about: "", in: out, port: Game.fusion.port) }
     }
 
+    @Test func aTimeThatIsntOneIsLeftOut() {
+        for tag in ["+infs", "+nans", "+1e300s", "+-5s", "+1e9s"] {
+            let line = GameReport.parseLine("[host \(tag)] renderer initialized")
+            #expect(line?.time == nil, "\(tag)")
+            #expect(line?.message == "renderer initialized")
+        }
+        #expect(GameReport.parseLine("[host +999999999.5s] x")?.time == "277777:46:39")
+    }
+
     @Test func theGamesLinesAreRead() {
         let host = GameReport.parseLine("[host +0.083s] renderer initialized: sdl")
         #expect(host == ParsedLine(time: "00:00:00", level: .info, source: "host", message: "renderer initialized: sdl"))

@@ -94,7 +94,8 @@ public enum GameReport {
             let tag = text[text.index(after: text.startIndex)..<close]
             let parts = tag.split(separator: " ", maxSplits: 1)
             source = String(parts.first ?? "")
-            if parts.count == 2, parts[1].hasPrefix("+"), parts[1].hasSuffix("s"), let seconds = Double(parts[1].dropFirst().dropLast()) {
+            if parts.count == 2, parts[1].hasPrefix("+"), parts[1].hasSuffix("s"), let seconds = Double(parts[1].dropFirst().dropLast()),
+               seconds.isFinite, seconds >= 0, seconds < 1e9 {
                 time = elapsed(seconds)
             } else if parts.count == 2 {
                 source = String(tag)
@@ -104,7 +105,8 @@ public enum GameReport {
         return ParsedLine(time: time, level: level(of: message), source: source, message: String(message))
     }
 
-    /// "+812.410s" → "00:13:32": one width for every line.
+    /// "+812.410s" → "00:13:32": one width for every line. `seconds` is finite, 0 or more and under 1e9
+    /// (`parseLine` leaves out any other): `Int(_:)` traps on the rest.
     static func elapsed(_ seconds: Double) -> String {
         let whole = Int(seconds)
         return String(format: "%02d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
