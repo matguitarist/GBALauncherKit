@@ -86,6 +86,29 @@ import Testing
         await #expect(throws: ROMCheck.Problem.zipWithoutROM) { try await ROMCheck.check(empty, games: Game.allCases) }
     }
 
+    /// A .agb or .bin is accepted in a .zip as it is on its own; beside a .gba, the .gba is the ROM.
+    @Test func aZipHoldsAnyOfTheROMExtensions() async throws {
+        let folder = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func zip(_ name: String, _ members: [String: Data]) throws -> URL {
+            let inside = folder.appending(path: "\(name)-files", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+            for (member, data) in members { try data.write(to: inside.appending(path: member)) }
+            let zip = folder.appending(path: "\(name).zip")
+            _ = try Shell.runSync("/usr/bin/zip", ["-q", "-j", zip.path] + members.keys.sorted().map { inside.appending(path: $0).path }).check()
+            return zip
+        }
+        let rom = Self.fakeROM(fill: 2)
+        for ext in ["agb", "bin", "GBA"] {
+            let archive = try zip(ext, ["Metroid Fusion (USA).\(ext)": rom])
+            await #expect(throws: ROMCheck.Problem.patched(.fusion), "\(ext)") { try await ROMCheck.check(archive, games: Game.allCases) }
+        }
+        let withExtra = try zip("extra", ["Metroid Fusion (USA).gba": rom, "bios.bin": Data("x".utf8)])
+        await #expect(throws: ROMCheck.Problem.patched(.fusion)) { try await ROMCheck.check(withExtra, games: Game.allCases) }
+        let two = try zip("two", ["a.gba": rom, "b.gba": rom])
+        await #expect(throws: ROMCheck.Problem.zipWithSeveralROMs) { try await ROMCheck.check(two, games: Game.allCases) }
+    }
+
     @Test(arguments: [(Game.fusion, "FUSION_ROM_PATH"), (Game.zeroMission, "ZERO_MISSION_ROM_PATH")])
     func thePlayersROM(game: Game, variable: String) async throws {
         guard let path = ProcessInfo.processInfo.environment[variable] else { return }

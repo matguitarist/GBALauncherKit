@@ -1,5 +1,12 @@
 # Fix log
 
+## 2026-12-09 A zipped .agb or .bin ROM was "not a ROM"
+
+Symptom: a ROM accepted as a plain .agb or .bin was refused with `zipWithoutROM` once zipped or put in a .7z.
+Cause: `ROMCheck.check` looked for members ending in ".gba" only, while plain files used `romExtensions`.
+Fix: archives use the same `romExtensions` through `ROMCheck.romMembers`; a .gba beside a .bin is still the one ROM.
+Rule: one list of accepted extensions, used by every path that recognizes the same thing (plain file and archive).
+
 ## 2026-12-09 Cleaning up leftover ROMs could delete a folder named "rom-…"
 
 Symptom: at launch, `GameLaunch.removeLeftoverROMs` deleted anything in its root whose name began with "rom-",

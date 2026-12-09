@@ -2,7 +2,8 @@ import ArchiveKit
 import CryptoKit
 import Foundation
 
-/// Recognizes the player's own ROM of one of a launcher's games: a .gba file, or a .zip or .7z holding one.
+/// Recognizes the player's own ROM of one of a launcher's games: a .gba (or .agb, .bin) file, or a .zip or .7z
+/// holding one.
 /// The ROM is read where it is, into memory; nothing is unpacked to disk or copied.
 /// Ported from SM Launcher Plus's ROMCheck, with the GBA header instead of the SNES one.
 public enum ROMCheck {
@@ -28,7 +29,7 @@ public enum ROMCheck {
 
     /// Why a file isn't the supported ROM. The app turns each into a sentence (Models.swift).
     public enum Problem: Error, Equatable, Sendable {
-        /// Not a .gba, .zip or .7z, or no GBA header inside.
+        /// Not a .gba, .agb, .bin, .zip or .7z, or no GBA header inside.
         case notROM
         case unreadable
         case zipWithoutROM
@@ -56,7 +57,8 @@ public enum ROMCheck {
     /// The largest GBA cartridge; anything bigger isn't read.
     static let maxBytes = 32 * 1024 * 1024
 
-    /// Checks a .gba, .zip or .7z file against the launcher's games.
+    /// Checks a .gba, .agb, .bin, .zip or .7z file against the launcher's games. An archive takes the same
+    /// extensions as a plain file.
     public static func check(_ url: URL, games: [Game]) async throws(Problem) -> ROM {
         let ext = url.pathExtension.lowercased()
         if romExtensions.contains(ext) {
@@ -69,13 +71,22 @@ public enum ROMCheck {
         guard let kind: Kind = ext == "zip" ? .zip : ext == "7z" ? .sevenZip : nil else { throw .notROM }
         let entries: [String]
         do { entries = kind == .zip ? try Zip.names(url) : try await AnyArchive.names(url) } catch { throw .unreadable }
-        let roms = entries.filter { ($0 as NSString).pathExtension.lowercased() == "gba" && !$0.hasPrefix("__MACOSX/") }
+        let roms = romMembers(entries)
         guard !roms.isEmpty else { throw .zipWithoutROM }
         guard roms.count == 1 else { throw .zipWithSeveralROMs }
         let data: Data
         do { data = try await read(roms[0], in: url, kind: kind) } catch ArchiveError.tooLarge { throw .wrongSize } catch { throw .unreadable }
         let found = try identify(data, games: games)
         return ROM(url: url, game: found.game, kind: kind, member: roms[0], sha1: found.sha1)
+    }
+
+    /// The members that may be the ROM: the extensions a plain file may have (.gba, .agb, .bin), outside __MACOSX/.
+    /// When a .gba is among them, only the .gba ones: a .bin beside it is something else (a BIOS, a save).
+    static func romMembers(_ entries: [String]) -> [String] {
+        func ext(_ name: String) -> String { (name as NSString).pathExtension.lowercased() }
+        let candidates = entries.filter { romExtensions.contains(ext($0)) && !$0.hasPrefix("__MACOSX/") && !$0.hasSuffix("/") }
+        let gba = candidates.filter { ext($0) == "gba" }
+        return gba.isEmpty ? candidates : gba
     }
 
     /// One member of a .zip or .7z, read into memory (ArchiveKit's `tooLarge` past `maxBytes`); the file itself for a plain one.
