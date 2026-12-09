@@ -49,7 +49,11 @@ public enum ProfileBuilder {
     /// `profile/profile.json`. `profile` is replaced only once the new game folder is complete.
     @discardableResult
     public static func install(build: URL, executable: String, profile: URL, info: Info) throws(Failure) -> URL {
-        let fm = FileManager.default
+        try install(build: build, executable: executable, profile: profile, info: info, fileManager: .default)
+    }
+
+    /// `install` with the FileManager it moves files with, so a test can make the swap fail.
+    static func install(build: URL, executable: String, profile: URL, info: Info, fileManager fm: FileManager) throws(Failure) -> URL {
         let binary = build.appending(path: executable)
         guard fm.isExecutableFile(atPath: binary.path) else { throw .missingExecutable }
         let staging = profile.deletingLastPathComponent().appending(path: profile.lastPathComponent + ".partial", directoryHint: .isDirectory)
@@ -67,8 +71,12 @@ public enum ProfileBuilder {
             if fm.fileExists(atPath: assets.path) { try fm.copyItem(at: assets, to: game.appending(path: "assets")) }
             try fm.createDirectory(at: game.appending(path: "saves", directoryHint: .isDirectory), withIntermediateDirectories: true)
             try info.write(to: staging)
-            if fm.fileExists(atPath: profile.path) { try fm.removeItem(at: profile) }
-            try fm.moveItem(at: staging, to: profile)
+            // One swap: the old profile (and its saves) stays until the new one is in its place.
+            if fm.fileExists(atPath: profile.path) {
+                _ = try fm.replaceItemAt(profile, withItemAt: staging)
+            } else {
+                try fm.moveItem(at: staging, to: profile)
+            }
         } catch {
             throw .copyFailed("\(error)")
         }

@@ -82,4 +82,40 @@ import Testing
         #expect(ProfileBuilder.Info.read(from: profile)?.version == "2026.12.02.2")
         #expect(!fm.fileExists(atPath: profile.appending(path: "game.old").path) && !fm.fileExists(atPath: profile.appending(path: "game.partial").path))
     }
+
+    /// A FileManager whose moves and replaces fail, as on a full disk or a folder lost mid-way.
+    final class FailingSwaps: FileManager, @unchecked Sendable {
+        override func moveItem(at srcURL: URL, to dstURL: URL) throws { throw CocoaError(.fileWriteOutOfSpace) }
+        override func replaceItem(at originalItemURL: URL, withItemAt newItemURL: URL, backupItemName: String?,
+                                  options: FileManager.ItemReplacementOptions = [],
+                                  resultingItemURL resultingURL: AutoreleasingUnsafeMutablePointer<NSURL?>?) throws {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+    }
+
+    @Test func aReinstallThatFailsKeepsTheOldProfileAndItsSaves() throws {
+        let fm = FileManager.default
+        let folder = try Self.tempFolder()
+        defer { try? fm.removeItem(at: folder) }
+        let build = try Self.makeBuild(in: folder)
+        let profile = folder.appending(path: "Profiles/A", directoryHint: .isDirectory)
+        let old = ProfileBuilder.Info(version: "old", romSHA1: Game.fusion.sha1)
+        let game = try ProfileBuilder.install(build: build, executable: Game.fusion.port, profile: profile, info: old)
+        let save = game.appending(path: "saves/metroid_fusion_usa.sav")
+        try Data("progress".utf8).write(to: save)
+
+        #expect(throws: ProfileBuilder.Failure.self) {
+            try ProfileBuilder.install(build: build, executable: Game.fusion.port, profile: profile,
+                                       info: ProfileBuilder.Info(version: "new", romSHA1: Game.fusion.sha1), fileManager: FailingSwaps())
+        }
+        #expect(fm.fileExists(atPath: save.path), "the save survives a failed reinstall")
+        #expect(ProfileBuilder.Info.read(from: profile)?.version == "old")
+        #expect(!fm.fileExists(atPath: folder.appending(path: "Profiles/A.partial").path))
+
+        // A reinstall that works replaces the profile and leaves nothing behind.
+        try ProfileBuilder.install(build: build, executable: Game.fusion.port, profile: profile,
+                                   info: ProfileBuilder.Info(version: "new", romSHA1: Game.fusion.sha1))
+        #expect(ProfileBuilder.Info.read(from: profile)?.version == "new")
+        #expect(try fm.contentsOfDirectory(atPath: folder.appending(path: "Profiles").path) == ["A"])
+    }
 }
