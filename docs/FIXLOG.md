@@ -1,5 +1,12 @@
 # Fix log
 
+## 2026-12-09 A replaced .gba ran without being checked
+
+Symptom: after the player swapped the checked .gba for another file of the same name, the game started with it; only zipped ROMs said "changed".
+Cause: `GameLaunch.prepareROM` re-hashed a ROM read out of an archive but passed a plain file on as it was.
+Fix: `prepareROM` reads a plain .gba too and throws `.changed` when its SHA-1 differs from the checked one.
+Rule: a check that guards a path holds for every kind of input; when one branch skips it (the "easy" plain-file case), the guarantee is gone.
+
 ## 2026-12-09 Cancelling a build while it downloaded its tools didn't stop it
 
 Symptom: pressing Cancel while CMake or Ninja downloaded let the download run on, then the build failed with "fetch" or "damagedTool" instead of stopping.

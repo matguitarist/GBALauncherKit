@@ -31,11 +31,15 @@ public enum GameLaunch {
         case unwritable
     }
 
-    /// Prepares the ROM for one run, or for a build. `rom.sha1` is the hash it had when it was checked.
+    /// Prepares the ROM for one run, or for a build. `rom.sha1` is the hash it had when it was checked; a ROM
+    /// that no longer has it, plain or in an archive, throws `.changed`.
     public static func prepareROM(_ rom: ROMCheck.ROM, root: URL) async throws(ROMProblem) -> ROMFile {
         let fm = FileManager.default
         guard fm.fileExists(atPath: rom.url.path) else { throw .missing }
         if rom.kind == .file {
+            // Checked again like one in an archive: the file may have been replaced since.
+            guard let bytes = try? Data(contentsOf: rom.url, options: .mappedIfSafe) else { throw .missing }
+            guard ROMCheck.sha1(bytes) == rom.sha1 else { throw .changed }
             return ROMFile(url: rom.url, temporaryFolder: nil)
         }
         guard let bytes = try? await ROMCheck.read(rom.member, in: rom.url, kind: rom.kind) else { throw .missing }

@@ -64,6 +64,16 @@ import Testing
         await #expect(throws: GameLaunch.ROMProblem.missing) { try await GameLaunch.prepareROM(missing, root: folder) }
     }
 
+    @Test func aChangedPlainROMIsRefused() async throws {
+        let folder = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "fusion.gba")
+        try Self.bytes.write(to: file)
+        let rom = ROMCheck.ROM(url: file, game: .fusion, kind: .file, member: "", sha1: Self.hash)
+        try Data(repeating: 0, count: 16).write(to: file)
+        await #expect(throws: GameLaunch.ROMProblem.changed) { try await GameLaunch.prepareROM(rom, root: folder) }
+    }
+
     @Test func leftoverCopiesAreRemoved() throws {
         let root = try Self.tempFolder()
         defer { try? FileManager.default.removeItem(at: root) }
