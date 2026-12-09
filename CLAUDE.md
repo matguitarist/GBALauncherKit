@@ -12,4 +12,10 @@ Plus (~/Developer/MetroidAdvanceLauncherPlus) on 2026-12-03, for the Minish Cap 
 - Keep the public API additive: a new name or overload, never a changed signature (an async twin of a sync
   function gets its own name, as `GameReport.zipReport` next to `makeZip`).
 - A cancel (`Shell.CancelFlag` or the task) is reported as `CancellationError`, never as a step's failure.
+- Built on LauncherKit (re-exported): `IniFile`, `TemporaryROM` (behind `GameLaunch.ROMFile`), `ProblemReport` and
+  `GameLog` (behind `GameReport`) live there. Fix them there, never copy them back; GBA keeps its names as thin
+  wrappers and typealiases so launchers build unchanged.
+- A change that needs a new LauncherKit: tag LauncherKit first, then raise `from:` here. Until then build with
+  `swift package edit LauncherKit --path ~/Developer/LauncherKit` (README); never commit `.swiftpm/` or `Packages/`.
+- Live tests: `GBA_LIVE=1` (or the old `FUSION_LIVE=1`).
 - Bugs fixed and their rules: `docs/FIXLOG.md`, newest first.
