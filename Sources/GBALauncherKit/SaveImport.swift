@@ -12,11 +12,16 @@ public enum SaveImport {
         case wrongSize(Int)
     }
 
-    /// The save's bytes, when it's the right size.
+    /// The save's bytes, when it's `size` bytes. Prefer `read(_:for:)`, which takes the game's own size.
     public static func read(_ url: URL, size: Int = SaveImport.size) throws(Problem) -> Data {
         guard let data = try? Data(contentsOf: url) else { throw .unreadable }
         guard data.count == size else { throw .wrongSize(data.count) }
         return data
+    }
+
+    /// The save's bytes, when it's `game`'s save size (`Game.saveSize`: 32 KiB of SRAM, 64 or 128 KiB of flash…).
+    public static func read(_ url: URL, for game: Game) throws(Problem) -> Data {
+        try read(url, size: game.saveSize)
     }
 
     /// Writes the save over the profile's, atomically. Back the old one up first (SaveBackup).

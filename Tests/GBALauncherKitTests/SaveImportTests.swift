@@ -23,6 +23,16 @@ import Testing
         #expect(throws: SaveImport.Problem.unreadable) { try SaveImport.read(home.appending(path: "gone.sav")) }
     }
 
+    @Test func aSaveIsReadAtItsGamesOwnSize() throws {
+        let home = try Self.home(["flash.sav": 131_072, "sram.sav": 32_768])
+        defer { try? FileManager.default.removeItem(at: home) }
+        var flash = Game.fusion
+        flash.saveSize = 131_072
+        #expect(try SaveImport.read(home.appending(path: "flash.sav"), for: flash).count == 131_072)
+        #expect(throws: SaveImport.Problem.wrongSize(32_768)) { try SaveImport.read(home.appending(path: "sram.sav"), for: flash) }
+        #expect(try SaveImport.read(home.appending(path: "sram.sav"), for: .fusion).count == 32_768)
+    }
+
     @Test func theEmulatorsSaveIsFoundByTheROMOrTheReleaseName() throws {
         let home = try Self.home([
             "Emulation/Saves/gba/Metroid - Zero Mission (USA).srm": 32_768,

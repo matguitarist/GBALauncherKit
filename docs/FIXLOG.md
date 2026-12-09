@@ -1,5 +1,12 @@
 # Fix log
 
+## 2026-12-09 A 128 KiB flash save was refused on import
+
+Symptom: importing a game's flash save said "wrongSize(131072)" unless the app remembered to pass `size:`.
+Cause: `SaveImport.read(_:size:)` defaults to 32 KiB of SRAM while each `Game` knows its own `saveSize`.
+Fix: `SaveImport.read(_:for:)` takes the game and checks its `saveSize`; the old one stays.
+Rule: a value the data already carries (a game's save size) is read from the data, never defaulted to the common case.
+
 ## 2026-12-09 A recipe with no sources crashed on its title
 
 Symptom: reading `BuildRecipe.title` of a recipe with an empty `sources` stopped the app with "Index out of range".
