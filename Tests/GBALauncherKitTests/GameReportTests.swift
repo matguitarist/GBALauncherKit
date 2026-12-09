@@ -55,6 +55,19 @@ import Testing
         #expect(throws: GameReport.Failure.nothingToReport) { try GameReport.makeZip(files: [], about: "", in: out, port: Game.fusion.port) }
     }
 
+    /// A ROM handed straight to the zip, not through `files`, still stays out of the report.
+    @Test func theZipLeavesOutARomItIsGiven() async throws {
+        let game = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: game) }
+        let log = game.appending(path: "session.log"), rom = game.appending(path: "Game.GBA"), zipped = game.appending(path: "rom.7z")
+        for url in [log, rom, zipped] { try Data("x".utf8).write(to: url) }
+        let sync = try GameReport.makeZip(files: [log, rom, zipped], about: "about", in: game, port: "Port")
+        #expect(try Shell.runSync("/usr/bin/zipinfo", ["-1", sync.path]).check().lines.sorted() == ["about.txt", "session.log"])
+        let async = try await GameReport.zipReport(files: [log, rom], about: "about", in: game, port: "Port")
+        #expect(try Shell.runSync("/usr/bin/zipinfo", ["-1", async.path]).check().lines.sorted() == ["about.txt", "session.log"])
+        #expect(throws: GameReport.Failure.nothingToReport) { try GameReport.makeZip(files: [rom], about: "", in: game, port: "Port") }
+    }
+
     @MainActor @Test func theReportIsZippedWithoutHoldingTheMainActor() async throws {
         let game = try Self.tempFolder()
         defer { try? FileManager.default.removeItem(at: game) }

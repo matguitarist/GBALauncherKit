@@ -1,5 +1,15 @@
 # Fix log
 
+## 2026-12-09 A ROM handed to the report zip went in
+
+Symptom: `GameReport.makeZip` and `zipReport` zipped every file they were given, a .gba or .7z included, when a
+launcher passed its own list rather than `GameReport.files`.
+Cause: only `files(game:sessionLog:pid:)` left out ROMs; the zip itself trusted its caller.
+Fix: `GameReport` now runs on LauncherKit's `ProblemReport`, whose zip leaves out ROMs, archives and generated
+code itself (and names two files with the same name apart); `parseLine` and `GameLogParser` are LauncherKit's
+`GameLog`.
+Rule: a rule like "never a ROM" lives in the last step that writes, not only in the step that usually feeds it.
+
 ## 2026-12-09 Making a problem report froze the window
 
 Symptom: the beach ball while "Report a Problem" zipped a large session log and coverage files.
