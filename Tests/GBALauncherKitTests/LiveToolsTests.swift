@@ -2,10 +2,12 @@ import Foundation
 import Testing
 @testable import GBALauncherKit
 
-/// S-002 against the real downloads, only when asked: FUSION_LIVE=1 swift test --filter LiveToolsTests
+/// S-002 against the real downloads, only when asked: GBA_LIVE=1 swift test --filter LiveToolsTests
+/// (FUSION_LIVE=1, the switch's old name, still works).
 @Suite struct LiveToolsTests {
     @Test func theRecipesToolsDownloadAndUnpack() async throws {
-        guard ProcessInfo.processInfo.environment["FUSION_LIVE"] == "1" else { return }
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["GBA_LIVE"] == "1" || environment["FUSION_LIVE"] == "1" else { return }
         let folder = FileManager.default.temporaryDirectory.appending(path: "LiveToolsTests-\(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

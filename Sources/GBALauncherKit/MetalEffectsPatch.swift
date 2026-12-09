@@ -15,7 +15,7 @@ index de7a7b2..871c752 100644
  endif()
  
  target_sources(gbarecomp_runtime PRIVATE src/runtime/hd_gpu_renderer.cpp)
-+# Metroid Advance Launcher Plus: ShaderKit Metal effects over the game's picture (GBARECOMP_METAL_EFFECT).
++# GBALauncherKit: ShaderKit Metal effects over the game's picture (GBARECOMP_METAL_EFFECT).
 +if(APPLE AND NOT GBARECOMP_WEB_HOST AND GBARECOMP_SDL2_OK)
 +    enable_language(OBJCXX)
 +    target_sources(gbarecomp_runtime PRIVATE src/runtime/metal_effect.mm)
@@ -129,7 +129,7 @@ index 0000000..341b961
 +++ b/gbarecomp/src/runtime/metal_effect.h
 @@ -0,0 +1,24 @@
 +// metal_effect.h — draws the game's picture through a ShaderKit Metal effect.
-+// Written by Metroid Advance Launcher Plus (MIT). The effect is Metal Shading Language source that
++// Written by GBALauncherKit (MIT). The effect is Metal Shading Language source that
 +// follows ShaderKit's contract: vertex sk_vertex, fragment sk_fragment, the picture in texture 0 and
 +// SKUniforms in fragment buffer 4. It is compiled when the game starts; any failure is logged and the
 +// game draws its picture the usual way.
@@ -158,7 +158,7 @@ index 0000000..71105f0
 --- /dev/null
 +++ b/gbarecomp/src/runtime/metal_effect.mm
 @@ -0,0 +1,169 @@
-+// metal_effect.mm — see metal_effect.h. Written by Metroid Advance Launcher Plus (MIT).
++// metal_effect.mm — see metal_effect.h. Written by GBALauncherKit (MIT).
 +#import <Foundation/Foundation.h>
 +#import <Metal/Metal.h>
 +#import <QuartzCore/CAMetalLayer.h>

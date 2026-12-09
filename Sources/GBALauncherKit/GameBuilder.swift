@@ -75,7 +75,7 @@ public struct GameBuilder: Sendable {
     public var recipe: BuildRecipe
     public var work: URL
     public var tools: Toolchain
-    /// Compile jobs; the Mac's performance cores by default.
+    /// Compile jobs; by default every active core but two (at least two), so the Mac stays usable while it builds.
     public var jobs: Int
 
     public init(recipe: BuildRecipe, work: URL, tools: Toolchain, jobs: Int = max(2, ProcessInfo.processInfo.activeProcessorCount - 2)) {
@@ -246,7 +246,7 @@ public struct GameBuilder: Sendable {
             "-DSDL2_DLL=\(tools.sdl2Library.path)",
             // The game finds SDL2 next to itself, and nowhere else.
             "-DCMAKE_SKIP_BUILD_RPATH=ON",
-            // FreeType is static and uses macOS's zlib; Fusion's CMake links it, Zero Mission's doesn't.
+            // FreeType is static and uses macOS's zlib; some titles' CMake links it, others' don't.
             "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,@executable_path -lz",
         ], cancel: cancel, log: progress.line)
         try await run(.compile, tools.cmake, ["--build", gameBuild.path, "--target", recipe.executable, "--parallel", "\(jobs)"],

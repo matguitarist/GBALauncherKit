@@ -12,7 +12,7 @@ diff --git a/gbarecomp/CMakeLists.txt b/gbarecomp/CMakeLists.txt
  if(EMSCRIPTEN AND GBARECOMP_RUNTIME_UI_ROOT)
      message(FATAL_ERROR "The SDL_Renderer2 runtime UI is unavailable on wasm; use the HTML host controls")
  endif()
-+# Metroid Advance Launcher Plus: controller buttons from input.ini, without the in-game menu.
++# GBALauncherKit: controller buttons from input.ini, without the in-game menu.
 +if(NOT GBARECOMP_RUNTIME_UI_ROOT AND GBARECOMP_SDL2_OK AND RECOMP_UI_ROOT AND
 +   EXISTS "${RECOMP_UI_ROOT}/src/consoles/gba/gba_pad_binds.h")
 +    target_include_directories(gbarecomp_runtime PRIVATE "${RECOMP_UI_ROOT}/src")
@@ -27,7 +27,7 @@ new file mode 100644
 +++ b/recomp-ui/src/consoles/gba/gba_pad_binds.h
 @@ -0,0 +1,40 @@
 +// consoles/gba/gba_pad_binds.h — the Game Boy Advance shape of the shared per-GUID input.ini store.
-+// Written by Metroid Advance Launcher Plus (MIT), so gbarecomp's host_window can read controller
++// Written by GBALauncherKit (MIT), so gbarecomp's host_window can read controller
 +// buttons from input.ini (GBARECOMP_GBA_PAD_BINDS). The table is in GBA KEYINPUT bit order; entries
 +// 10 to 19 are a second source for each button, so the left stick moves as well as the d-pad.
 +
