@@ -1,5 +1,12 @@
 # Fix log
 
+## 2026-12-09 Making a problem report froze the window
+
+Symptom: the beach ball while "Report a Problem" zipped a large session log and coverage files.
+Cause: `GameReport.makeZip` waits for /usr/bin/zip with `Shell.runSync`, and the apps call it from the main actor.
+Fix: `GameReport.zipReport` (new, `@concurrent` async) runs zip with `Shell.run` off the caller's actor; `makeZip` stays for code that isn't async. A same-named async overload was tried: it stops async callers of `makeZip` without `await` from compiling, so the new one has its own name.
+Rule: anything that waits on a process or the disk is async and off the main actor; adding an async version next to a sync one needs a new name, or it breaks the async callers of the old one.
+
 ## 2026-12-09 A 128 KiB flash save was refused on import
 
 Symptom: importing a game's flash save said "wrongSize(131072)" unless the app remembered to pass `size:`.

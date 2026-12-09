@@ -55,6 +55,16 @@ import Testing
         #expect(throws: GameReport.Failure.nothingToReport) { try GameReport.makeZip(files: [], about: "", in: out, port: Game.fusion.port) }
     }
 
+    @MainActor @Test func theReportIsZippedWithoutHoldingTheMainActor() async throws {
+        let game = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: game) }
+        let log = game.appending(path: "session.log")
+        try Data("[host +0.1s] hello\n".utf8).write(to: log)
+        let zip = try await GameReport.zipReport(files: [log], about: "about", in: game, port: Game.fusion.port)
+        #expect(try Shell.runSync("/usr/bin/zipinfo", ["-1", zip.path]).check().lines.sorted() == ["about.txt", "session.log"])
+        await #expect(throws: GameReport.Failure.nothingToReport) { try await GameReport.zipReport(files: [], about: "", in: game, port: "x") }
+    }
+
     @Test func aTimeThatIsntOneIsLeftOut() {
         for tag in ["+infs", "+nans", "+1e300s", "+-5s", "+1e9s"] {
             let line = GameReport.parseLine("[host \(tag)] renderer initialized")

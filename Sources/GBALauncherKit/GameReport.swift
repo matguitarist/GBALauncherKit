@@ -49,8 +49,34 @@ public enum GameReport {
         case zipFailed
     }
 
-    /// Zips `files` with `about` as about.txt into `folder`, named "<port> report <date>.zip".
+    /// Zips `files` with `about` as about.txt into `folder`, named "<port> report <date>.zip", off the caller's
+    /// actor: zip runs while the app's window stays live.
+    /// (Named apart from `makeZip` so callers of that one in async code keep compiling.)
+    @concurrent
+    public static func zipReport(files: [URL], about: String, in folder: URL, port: String, date: Date = .now) async throws(Failure) -> URL {
+        let (zip, staging, arguments) = try prepareZip(files: files, about: about, in: folder, port: port, date: date)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let output: Shell.Output
+        do {
+            output = try await Shell.run("/usr/bin/zip", arguments, options: Shell.Options(stdout: .discard, stderr: .discard))
+        } catch { throw .zipFailed }
+        return try finishZip(zip, output: output)
+    }
+
+    /// `zipReport` waiting on the calling thread. On the main actor it holds the app while zip runs: prefer
+    /// `zipReport`.
     public static func makeZip(files: [URL], about: String, in folder: URL, port: String, date: Date = .now) throws(Failure) -> URL {
+        let (zip, staging, arguments) = try prepareZip(files: files, about: about, in: folder, port: port, date: date)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let output: Shell.Output
+        do {
+            output = try Shell.runSync("/usr/bin/zip", arguments, options: Shell.Options(stdout: .discard, stderr: .discard))
+        } catch { throw .zipFailed }
+        return try finishZip(zip, output: output)
+    }
+
+    /// The zip's name, a staging folder holding about.txt, and zip's arguments.
+    static func prepareZip(files: [URL], about: String, in folder: URL, port: String, date: Date) throws(Failure) -> (URL, URL, [String]) {
         let fm = FileManager.default
         guard !files.isEmpty else { throw .nothingToReport }
         let stamp = date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "-")
@@ -61,19 +87,20 @@ public enum GameReport {
             n += 1
         }
         let staging = fm.temporaryDirectory.appending(path: "\(port)-report-\(UUID())", directoryHint: .isDirectory)
-        defer { try? fm.removeItem(at: staging) }
         do {
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
             try Data(about.utf8).write(to: staging.appending(path: "about.txt"))
-        } catch { throw .zipFailed }
+        } catch {
+            try? fm.removeItem(at: staging)
+            throw .zipFailed
+        }
         // -j: the files side by side, without the player's folder names. -q quiet.
-        let output: Shell.Output
-        do {
-            output = try Shell.runSync("/usr/bin/zip", ["-q", "-j", zip.path, staging.appending(path: "about.txt").path] + files.map(\.path),
-                                       options: Shell.Options(stdout: .discard, stderr: .discard))
-        } catch { throw .zipFailed }
+        return (zip, staging, ["-q", "-j", zip.path, staging.appending(path: "about.txt").path] + files.map(\.path))
+    }
+
+    static func finishZip(_ zip: URL, output: Shell.Output) throws(Failure) -> URL {
         guard output.succeeded else {
-            try? fm.removeItem(at: zip)
+            try? FileManager.default.removeItem(at: zip)
             throw .zipFailed
         }
         return zip
