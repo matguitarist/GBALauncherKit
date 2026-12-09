@@ -78,6 +78,14 @@ struct GameBuilderTests {
         #expect(fm.fileExists(atPath: builder.source.appending(path: "CMakeLists.txt").path))
     }
 
+    @Test func aRecipeWithNoSourcesHasNoTitleAndDoesntCrash() {
+        let recipe = BuildRecipe(game: .fusion, version: "test", sources: [], patches: [])
+        #expect(recipe.titleSource == nil)
+        #expect(recipe.title.name == Game.fusion.port)
+        let one = BuildRecipe.Source(name: "port", repository: URL(string: "https://example.com/port")!, commit: "abc", path: "sub")
+        #expect(BuildRecipe(game: .fusion, version: "test", sources: [one], patches: []).title == one)
+    }
+
     @Test func aCancelDuringADownloadStopsIt() async throws {
         let flag = Shell.CancelFlag()
         let started = ContinuousClock.now

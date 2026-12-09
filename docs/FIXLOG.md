@@ -1,5 +1,12 @@
 # Fix log
 
+## 2026-12-09 A recipe with no sources crashed on its title
+
+Symptom: reading `BuildRecipe.title` of a recipe with an empty `sources` stopped the app with "Index out of range".
+Cause: `title` fell back to `sources[0]`.
+Fix: `titleSource` (new) is nil when there are no sources; `title` gives a placeholder named after the port then.
+Rule: never subscript a collection that data can leave empty; use `first` and say what happens when it is nil.
+
 ## 2026-12-09 Clean-up left the ROM's generated code behind
 
 Symptom: after a build, code generated from the ROM stayed in the build cache for a recipe whose generated folder isn't "generated/", and a title's own files under "generated/" were deleted.

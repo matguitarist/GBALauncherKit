@@ -64,8 +64,14 @@ public struct BuildRecipe: Codable, Equatable, Sendable {
         self.libraries = libraries
     }
 
-    /// The title's own repository, checked out first; the others go inside it.
-    public var title: Source { sources.first { $0.path.isEmpty } ?? sources[0] }
+    /// The title's own repository, checked out first; the others go inside it. nil when there are no sources.
+    public var titleSource: Source? { sources.first { $0.path.isEmpty } ?? sources.first }
+
+    /// `titleSource`, or a placeholder named after the game's port (no repository, no commit) when the
+    /// recipe has no sources, so a recipe still being written never crashes the app.
+    public var title: Source {
+        titleSource ?? Source(name: game.port, repository: URL(filePath: "/dev/null"), commit: "", path: "")
+    }
 
     /// The game's executable, as CMake builds it.
     public var executable: String { game.port }
