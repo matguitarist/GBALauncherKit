@@ -9,3 +9,7 @@ Plus (~/Developer/MetroidAdvanceLauncherPlus) on 2026-12-03, for the Minish Cap 
 - A change to a patch's text changes what players build: launchers bump their recipe version for it.
 - Test: `swift test`. Any app using it then runs its own build, tests, self-test and snapshots.
 - Never a ROM, BIOS or ROM-generated code in this repo or its tests.
+- Keep the public API additive: a new name or overload, never a changed signature (an async twin of a sync
+  function gets its own name, as `GameReport.zipReport` next to `makeZip`).
+- A cancel (`Shell.CancelFlag` or the task) is reported as `CancellationError`, never as a step's failure.
+- Bugs fixed and their rules: `docs/FIXLOG.md`, newest first.
