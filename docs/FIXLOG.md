@@ -1,5 +1,14 @@
 # Fix log
 
+## 2026-12-09 Cleaning up leftover ROMs could delete a folder named "rom-…"
+
+Symptom: at launch, `GameLaunch.removeLeftoverROMs` deleted anything in its root whose name began with "rom-",
+such as a "rom-hacks" folder.
+Cause: the leftover test was `hasPrefix("rom-")`.
+Fix: `prepareROM` and `removeLeftoverROMs` run on LauncherKit's `TemporaryROM` (`ROMFile` is its typealias), which
+removes only folders named "rom-" and a UUID.
+Rule: a cleanup that deletes by name matches the exact name its writer gives, in a folder only it uses.
+
 ## 2026-12-09 A ROM handed to the report zip went in
 
 Symptom: `GameReport.makeZip` and `zipReport` zipped every file they were given, a .gba or .7z included, when a

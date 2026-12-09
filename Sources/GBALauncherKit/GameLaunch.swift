@@ -1,6 +1,7 @@
 import Foundation
+import LauncherKit
 
-/// How the launcher starts MetroidFusionRecomp (S-005).
+/// How a launcher starts its gbarecomp port (S-005).
 public enum GameLaunch {
     /// Straight into the game with the player's ROM and the profile's save, skipping the game's own
     /// launcher. `--bios-hle` runs gbarecomp's BIOS stand-in, so no BIOS file is needed (research [V]).
@@ -11,16 +12,8 @@ public enum GameLaunch {
     /// The game reads only a plain .gba on disk. A plain file is passed where it is. One in a .zip or
     /// .7z is unpacked into a private folder under `root` (mode 700) for this run only; `discard`
     /// deletes it when the game quits. The owner's rule: never a lasting copy (CLAUDE.md).
-    public struct ROMFile: Sendable, Equatable {
-        /// The path to pass with --rom.
-        public var url: URL
-        /// The private folder holding the temporary copy, nil when the ROM is passed in place.
-        public var temporaryFolder: URL?
-
-        public func discard() {
-            if let temporaryFolder { try? FileManager.default.removeItem(at: temporaryFolder) }
-        }
-    }
+    /// LauncherKit's `TemporaryROM`; `temporaryFolder` is its `folder`.
+    public typealias ROMFile = TemporaryROM
 
     public enum ROMProblem: Error, Equatable, Sendable {
         /// The ROM isn't where it was (moved, renamed, disk unplugged).
@@ -32,7 +25,8 @@ public enum GameLaunch {
     }
 
     /// Prepares the ROM for one run, or for a build. `rom.sha1` is the hash it had when it was checked; a ROM
-    /// that no longer has it, plain or in an archive, throws `.changed`.
+    /// that no longer has it, plain or in an archive, throws `.changed`. `root` must be a folder only for these
+    /// copies (such as "<data>/RunROM"): `removeLeftoverROMs` cleans it.
     public static func prepareROM(_ rom: ROMCheck.ROM, root: URL) async throws(ROMProblem) -> ROMFile {
         let fm = FileManager.default
         guard fm.fileExists(atPath: rom.url.path) else { throw .missing }
@@ -40,29 +34,27 @@ public enum GameLaunch {
             // Checked again like one in an archive: the file may have been replaced since.
             guard let bytes = try? Data(contentsOf: rom.url, options: .mappedIfSafe) else { throw .missing }
             guard ROMCheck.sha1(bytes) == rom.sha1 else { throw .changed }
-            return ROMFile(url: rom.url, temporaryFolder: nil)
+            return .inPlace(rom.url)
         }
         guard let bytes = try? await ROMCheck.read(rom.member, in: rom.url, kind: rom.kind) else { throw .missing }
         guard ROMCheck.sha1(bytes) == rom.sha1 else { throw .changed }
 
-        let folder = root.appending(path: "rom-\(UUID().uuidString)", directoryHint: .isDirectory)
         do {
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let file = folder.appending(path: rom.game.fileName)
-            guard fm.createFile(atPath: file.path, contents: bytes, attributes: [.posixPermissions: 0o600]) else { throw ROMProblem.unwritable }
-            return ROMFile(url: file, temporaryFolder: folder)
+            return try TemporaryROM.write(bytes, name: rom.game.fileName, root: root)
         } catch {
-            try? fm.removeItem(at: folder)
             throw .unwritable
         }
     }
 
-    /// Removes temporary ROM folders a crash or a forced quit left behind. Called at launch.
+    /// Removes temporary ROM folders a crash or a forced quit left behind. Called at launch. Only the folders
+    /// `prepareROM` makes ("rom-" and a UUID) go: a "rom-hacks" folder stays.
     public static func removeLeftoverROMs(in root: URL) {
-        let fm = FileManager.default
-        for folder in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        where folder.lastPathComponent.hasPrefix("rom-") {
-            try? fm.removeItem(at: folder)
-        }
+        TemporaryROM.removeLeftovers(in: root)
     }
+}
+
+extension TemporaryROM {
+    /// The private folder holding the temporary copy, nil when the ROM is passed in place: GameLaunch.ROMFile's name
+    /// for `folder`.
+    public var temporaryFolder: URL? { folder }
 }

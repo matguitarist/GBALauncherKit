@@ -77,9 +77,18 @@ import Testing
     @Test func leftoverCopiesAreRemoved() throws {
         let root = try Self.tempFolder()
         defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root.appending(path: "rom-1"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appending(path: "rom-\(UUID().uuidString)"), withIntermediateDirectories: true)
         try Data().write(to: root.appending(path: "keep.txt"))
         GameLaunch.removeLeftoverROMs(in: root)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["keep.txt"])
+    }
+
+    /// Only the folders prepareROM makes are leftovers: a player's "rom-hacks" folder stays.
+    @Test func aRomHacksFolderIsNeverRemoved() throws {
+        let root = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appending(path: "rom-hacks"), withIntermediateDirectories: true)
+        GameLaunch.removeLeftoverROMs(in: root)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["rom-hacks"])
     }
 }
