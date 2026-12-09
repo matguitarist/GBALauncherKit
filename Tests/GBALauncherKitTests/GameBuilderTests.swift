@@ -58,6 +58,26 @@ struct GameBuilderTests {
         }
     }
 
+    @Test func cleanUpRemovesTheRecipesGeneratedCode() throws {
+        let work = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let recipe = BuildRecipe(game: .fusion, version: "test", sources: [], patches: [], generatedFolder: "port/cart")
+        let tools = GameBuilder.Toolchain(cmake: URL(filePath: "/usr/bin/false"), ninja: URL(filePath: "/usr/bin/false"), prefix: work)
+        let builder = GameBuilder(recipe: recipe, work: work, tools: tools)
+        let fm = FileManager.default
+        for path in ["port/cart/func_0001.cpp", "generated/README.md", "CMakeLists.txt"] {
+            let file = builder.source.appending(path: path)
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: file)
+        }
+        try fm.createDirectory(at: builder.gameBuild, withIntermediateDirectories: true)
+        builder.cleanUp()
+        #expect(!fm.fileExists(atPath: builder.source.appending(path: "port/cart").path), "the code generated from the ROM is gone")
+        #expect(!fm.fileExists(atPath: builder.gameBuild.path))
+        #expect(fm.fileExists(atPath: builder.source.appending(path: "generated/README.md").path), "the title's own files stay")
+        #expect(fm.fileExists(atPath: builder.source.appending(path: "CMakeLists.txt").path))
+    }
+
     @Test func aCancelDuringADownloadStopsIt() async throws {
         let flag = Shell.CancelFlag()
         let started = ContinuousClock.now

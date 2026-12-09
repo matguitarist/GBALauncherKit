@@ -334,11 +334,11 @@ public struct GameBuilder: Sendable {
         var lines: [String] { state.withLock { $0 } }
     }
 
-    /// Removes what was generated from the ROM and the game's build files once the game is in a profile.
-    /// The sources and `gba_recompile` stay for the next build.
+    /// Removes what was generated from the ROM (`recipe.generatedFolder`) and the game's build files once the
+    /// game is in a profile. The sources and `gba_recompile` stay for the next build.
     public func cleanUp() {
         let fm = FileManager.default
         try? fm.removeItem(at: gameBuild)
-        try? fm.removeItem(at: source.appending(path: "generated", directoryHint: .isDirectory))
+        try? fm.removeItem(at: source.appending(path: recipe.generatedFolder, directoryHint: .isDirectory))
     }
 }

@@ -1,5 +1,12 @@
 # Fix log
 
+## 2026-12-09 Clean-up left the ROM's generated code behind
+
+Symptom: after a build, code generated from the ROM stayed in the build cache for a recipe whose generated folder isn't "generated/", and a title's own files under "generated/" were deleted.
+Cause: `GameBuilder.cleanUp` removed a hard-coded `source/generated` while `generate` writes to `recipe.generatedFolder`.
+Fix: `cleanUp` removes `recipe.generatedFolder`, the folder `generate` wrote.
+Rule: the code that removes a folder takes its path from the same place as the code that writes it; never repeat a path as a literal.
+
 ## 2026-12-09 A replaced .gba ran without being checked
 
 Symptom: after the player swapped the checked .gba for another file of the same name, the game started with it; only zipped ROMs said "changed".
