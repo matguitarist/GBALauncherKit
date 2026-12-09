@@ -168,6 +168,9 @@ public struct GameBuilder: Sendable {
             try await git(["init", "-q"], in: folder)
             try await git(["fetch", "-q", "--depth", "1", item.repository.absoluteString, item.commit], in: folder, cancel: cancel, timeout: .seconds(600))
             try await git(["checkout", "-q", "-f", "FETCH_HEAD"], in: folder)
+        } catch _ where cancel?.isCancelled == true {
+            // git stopped by the cancel, whatever it printed: the player's choice, not a fetch failure.
+            throw CancellationError()
         } catch let error as ShellError {
             throw Failure.fetch("\(item.name): \(error.output?.errorText.trimmingCharacters(in: .whitespacesAndNewlines) ?? "\(error)")")
         }
@@ -291,6 +294,7 @@ public struct GameBuilder: Sendable {
                                          GameLaunch.arguments(rom: rom, save: scratch.appending(path: "smoke.sav"), extra: ["--no-window", "--frames", "600"]),
                                          options: Shell.Options(directory: scratch, stderr: .merged, timeout: .seconds(120), cancel: cancel,
                                                                 onLine: { line in if line.contains("coverage") { log(line) } }))
+        if output.cancelled || cancel?.isCancelled == true { throw CancellationError() }
         guard output.succeeded else {
             throw Failure.smokeTest(output.lines.suffix(3).joined(separator: "\n"))
         }
@@ -307,7 +311,7 @@ public struct GameBuilder: Sendable {
                 tail.add(line)
                 log(line)
             }))
-        if output.cancelled { throw CancellationError() }
+        if output.cancelled || cancel?.isCancelled == true { throw CancellationError() }
         guard output.succeeded else {
             throw Failure.command(step, tail.lines.joined(separator: "\n"))
         }

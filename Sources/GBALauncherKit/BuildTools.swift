@@ -102,14 +102,15 @@ public enum BuildTools {
                                log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> GameBuilder.Toolchain {
         guard GameBuilder.Toolchain.hasCommandLineTools() else { throw GameBuilder.Failure.missingTools(["Command Line Tools"]) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let cmake = try await tool(recipe.cmake, in: folder, log: log)
-        let ninja = try await tool(recipe.ninja, in: folder, log: log)
+        let cmake = try await tool(recipe.cmake, in: folder, cancel: cancel, log: log)
+        let ninja = try await tool(recipe.ninja, in: folder, cancel: cancel, log: log)
         let prefix = try await libraries(recipe, cmake: cmake, ninja: ninja, in: folder, cancel: cancel, log: log)
         return GameBuilder.Toolchain(cmake: cmake, ninja: ninja, prefix: prefix)
     }
 
     /// The tool's executable: reused when its folder came from the recipe's archive, downloaded otherwise.
-    static func tool(_ tool: BuildRecipe.Tool, in folder: URL, log: @escaping @Sendable (String) -> Void) async throws -> URL {
+    static func tool(_ tool: BuildRecipe.Tool, in folder: URL, cancel: Shell.CancelFlag? = nil,
+                     log: @escaping @Sendable (String) -> Void) async throws -> URL {
         let fm = FileManager.default
         let home = folder.appending(path: tool.folderName, directoryHint: .isDirectory)
         let executable = home.appending(path: tool.executable)
@@ -121,12 +122,18 @@ public enum BuildTools {
         case .missing:
             try? fm.removeItem(at: home)
         }
+        if cancel?.isCancelled == true { throw CancellationError() }
         log("Downloading \(tool.folderName)")
         let archive = folder.appending(path: "downloads/\(tool.url.lastPathComponent)")
         defer { try? fm.removeItem(at: archive) }
         do {
-            try await Download.file(tool.url, to: archive, sha256: tool.sha256,
-                                    options: DownloadOptions(userAgent: "GBALauncherKit", retry: .standard))
+            _ = try await cancellable(cancel) {
+                try await Download.file(tool.url, to: archive, sha256: tool.sha256,
+                                        options: DownloadOptions(userAgent: "GBALauncherKit", retry: .standard))
+            }
+        } catch _ where cancel?.isCancelled == true || Task.isCancelled {
+            // Whatever the download said as it was stopped, the player cancelled.
+            throw CancellationError()
         } catch DownloadError.checksumMismatch {
             throw GameBuilder.Failure.damagedTool(tool.folderName)
         } catch is CancellationError {
@@ -141,7 +148,11 @@ public enum BuildTools {
         try fm.createDirectory(at: partial, withIntermediateDirectories: true)
         // macOS's tar (bsdtar) reads .tar.gz and .zip alike.
         let unpacked = try await Shell.run("/usr/bin/tar", ["-xf", archive.path, "-C", partial.path],
-                                           options: Shell.Options(stderr: .merged, timeout: .seconds(300)))
+                                           options: Shell.Options(stderr: .merged, timeout: .seconds(300), cancel: cancel))
+        if unpacked.cancelled || cancel?.isCancelled == true {
+            try? fm.removeItem(at: partial)
+            throw CancellationError()
+        }
         guard unpacked.succeeded, fm.isExecutableFile(atPath: partial.appending(path: tool.executable).path) else {
             try? fm.removeItem(at: partial)
             throw GameBuilder.Failure.damagedTool(tool.folderName)
@@ -149,6 +160,22 @@ public enum BuildTools {
         try Data(tool.sha256.utf8).write(to: partial.appending(path: ".sha256"))
         try fm.moveItem(at: partial, to: home)
         return executable
+    }
+
+    /// Runs `work` and stops it when `cancel` is set: a download stops on its task's cancellation only.
+    static func cancellable<T: Sendable>(_ cancel: Shell.CancelFlag?, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        guard let cancel else { return try await work() }
+        if cancel.isCancelled { throw CancellationError() }
+        return try await withThrowingTaskGroup(of: T?.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                while !cancel.isCancelled { try await Task.sleep(for: .milliseconds(100)) }
+                return nil
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next(), let value = first else { throw CancellationError() }
+            return value
+        }
     }
 
     public enum ToolState: Equatable, Sendable { case ready, mismatch, missing }
@@ -189,7 +216,7 @@ public enum BuildTools {
                 let output = try await Shell.run(cmake.path, arguments, options: Shell.Options(
                     directory: folder, environment: environment, stdout: .capture, stderr: .merged, timeout: .seconds(1800), cancel: cancel,
                     onLine: { line in tail.add(line); log(line) }))
-                if output.cancelled { throw CancellationError() }
+                if output.cancelled || cancel?.isCancelled == true { throw CancellationError() }
                 guard output.succeeded else { throw GameBuilder.Failure.library(name, tail.lines.joined(separator: "\n")) }
             }
             try? fm.removeItem(at: build)

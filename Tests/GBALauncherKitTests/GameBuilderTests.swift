@@ -1,3 +1,5 @@
+import Foundation
+import ProcessKit
 import Testing
 @testable import GBALauncherKit
 
@@ -21,5 +23,64 @@ struct GameBuilderTests {
         let info = ProfileBuilder.Info(game: .zeroMission, version: "2026.12.03.1", romSHA1: Game.zeroMission.sha1)
         #expect(info.game == "zeroMission")
         #expect(ProfileBuilder.Info(version: "1", romSHA1: "x").game == nil)
+    }
+
+    static func tempFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "GameBuilderTests-\(UUID())", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    static func cancelled() -> Shell.CancelFlag {
+        let flag = Shell.CancelFlag()
+        flag.cancel()
+        return flag
+    }
+
+    @Test func aCancelledFetchIsACancelNotAFetchFailure() async throws {
+        let folder = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = BuildRecipe.Source(name: "nowhere", repository: folder.appending(path: "no-such-repository"),
+                                        commit: String(repeating: "a", count: 40), path: "")
+        await #expect(throws: CancellationError.self) {
+            try await GameBuilder.checkout(source, into: folder.appending(path: "source"), cancel: Self.cancelled(), log: { _ in })
+        }
+    }
+
+    @Test func aCancelledToolDownloadIsACancelNotAFetchFailure() async throws {
+        let folder = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Nothing listens on port 9: without the cancel this is a fetch failure.
+        let tool = BuildRecipe.Tool(name: "nothing", version: "1", url: URL(string: "http://127.0.0.1:9/nothing.zip")!,
+                                    sha256: String(repeating: "0", count: 64), executable: "nothing")
+        await #expect(throws: CancellationError.self) {
+            try await BuildTools.tool(tool, in: folder, cancel: Self.cancelled(), log: { _ in })
+        }
+    }
+
+    @Test func aCancelDuringADownloadStopsIt() async throws {
+        let flag = Shell.CancelFlag()
+        let started = ContinuousClock.now
+        Task { try? await Task.sleep(for: .milliseconds(200)); flag.cancel() }
+        await #expect(throws: CancellationError.self) {
+            try await BuildTools.cancellable(flag) { try await Task.sleep(for: .seconds(30)); return 1 }
+        }
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(try await BuildTools.cancellable(Shell.CancelFlag()) { 7 } == 7)
+    }
+
+    @Test func aCancelledSmokeTestIsACancelNotAFailedGame() async throws {
+        let work = try Self.tempFolder()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let recipe = BuildRecipe(game: .fusion, version: "test", sources: [], patches: [])
+        let tools = GameBuilder.Toolchain(cmake: URL(filePath: "/usr/bin/false"), ninja: URL(filePath: "/usr/bin/false"), prefix: work)
+        let builder = GameBuilder(recipe: recipe, work: work, tools: tools)
+        let game = builder.gameBuild.appending(path: recipe.executable)
+        try FileManager.default.createDirectory(at: builder.gameBuild, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\nsleep 30\n".utf8).write(to: game)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: game.path)
+        await #expect(throws: CancellationError.self) {
+            try await builder.smokeTest(rom: work.appending(path: "rom.gba"), cancel: Self.cancelled(), log: { _ in })
+        }
     }
 }

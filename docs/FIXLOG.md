@@ -1,5 +1,12 @@
 # Fix log
 
+## 2026-12-09 Cancelling a build while it downloaded its tools didn't stop it
+
+Symptom: pressing Cancel while CMake or Ninja downloaded let the download run on, then the build failed with "fetch" or "damagedTool" instead of stopping.
+Cause: `BuildTools.prepare` never passed its cancel flag to `tool(_:in:log:)`; DownloadKit stops only on its task's cancellation and tar ran without the flag. In `GameBuilder`, a tool's failure was reported before checking whether the player had cancelled.
+Fix: `tool` takes `cancel`, checks it before downloading, stops the download through `BuildTools.cancellable` (the flag cancels the download's task) and passes it to tar. `checkout`, `smokeTest`, `run` and `libraries` throw `CancellationError` when the flag is set, whatever the tool printed.
+Rule: every step that takes time gets the cancel, and a step that ends after a cancel reports the cancel, never a failure; bridge a cancel flag to task cancellation for APIs that only know tasks.
+
 ## 2026-12-09 A game log line with a strange time crashed the log viewer
 
 Symptom: opening the game's log crashed the app with "Double value cannot be converted to Int because it is either infinite or NaN" when a line read "[host +infs]".
