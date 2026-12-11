@@ -18,6 +18,12 @@ extension BuildRecipe {
         titleSource?.commit ?? ""
     }
 
+    /// VersionChanges representation of this tested recipe for `LauncherKitUI.WhatsNewSheet`.
+    public var recipeChanges: VersionChanges {
+        let page = upstream?.commitURL(pinnedCommit) ?? titleSource?.repository
+        return VersionChanges(tag: version, notes: notes.isEmpty ? nil : notes, page: page)
+    }
+
     /// Returns a copy of this recipe pointing the title repository at `commit` (for optional test builds).
     public func withTitleCommit(_ commit: String) -> BuildRecipe {
         var copy = self

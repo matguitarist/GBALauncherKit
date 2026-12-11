@@ -48,14 +48,18 @@ public struct BuildRecipe: Codable, Equatable, Sendable {
     /// Where the title's CMake looks for the code generated from the ROM, from its folder: the Metroids'
     /// "generated/cart", Minish Cap's "generated".
     public var generatedFolder: String = "generated/cart"
+    /// Markdown changelog for this tested recipe, shown in RebuildBanner's What's New sheet.
+    public var notes: String = ""
 
     public init(game: Game, version: String, sources: [Source], patches: [Patch], generatorArguments: [String] = ["--config", "game.toml"],
-                romInSource: Bool = false, generatedFolder: String = "generated/cart", cmake: Tool = BuildRecipe.cmake, ninja: Tool = BuildRecipe.ninja,
+                romInSource: Bool = false, generatedFolder: String = "generated/cart", notes: String = "",
+                cmake: Tool = BuildRecipe.cmake, ninja: Tool = BuildRecipe.ninja,
                 libraries: [Library] = BuildRecipe.bundledLibraries) {
         self.game = game
         self.generatorArguments = generatorArguments
         self.romInSource = romInSource
         self.generatedFolder = generatedFolder
+        self.notes = notes
         self.version = version
         self.sources = sources
         self.patches = patches
