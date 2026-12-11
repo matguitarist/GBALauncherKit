@@ -13,11 +13,11 @@ let package = Package(
     dependencies: [
         // Profile names and files, save backups, temporary ROMs, problem reports, game logs and .ini files, shared by
         // my game launchers. 0.4.0 brings GameLog, IniFile and the stricter TemporaryROM cleanup: tag it first.
-        .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.4.0"),
+        .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.6.0"),
         .package(url: "https://github.com/matguitarist/LogKit", from: "0.6.0"),
         .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.2.1"),
         .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.2.0"),
-        .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.2.0"),
+        .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.3.0"),
         .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.1.0"),
     ],
     targets: [
