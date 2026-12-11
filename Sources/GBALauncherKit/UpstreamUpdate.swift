@@ -10,7 +10,7 @@ extension BuildRecipe {
         let parts = url.pathComponents.filter { $0 != "/" }
         guard parts.count >= 2 else { return nil }
         let repo = parts[1].hasSuffix(".git") ? String(parts[1].dropLast(4)) : parts[1]
-        return UpstreamRepo(owner: parts[0], repo: repo, branch: "main")
+        return UpstreamRepo(owner: parts[0], repo: repo)
     }
 
     /// Pinned commit SHA of the title repository in this tested recipe.
