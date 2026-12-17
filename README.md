@@ -15,6 +15,8 @@ their recipes and patches; the kit does the rest:
   new profile in one step, so a failure keeps the old one; `SaveImport.read(_:for:)` checks the game's own save size.
 - **GameSettings, Controls, EffectSettings**: the game's own config.ini, keybinds.ini and input.ini, edited with
   **IniFile** (LauncherKit's, re-exported): only the keys the launcher sets change, every other line stays.
+- **PadMappings**: a button mapping for each controller model (ControllerKit), in the launcher's controllers.json.
+  `prepareLaunch` writes the one for the controller in use to input.ini, the only file the game reads.
 - **SDLKeyName**: SDL's name for a Mac key code (`name(macKeyCode:)`), as keybinds.ini writes it, and the modifier
   key codes, for a "press a key" control.
 - **SourceCredits**: a pinned source's `commitURL` and `shortCommit`, for an About window's credits.

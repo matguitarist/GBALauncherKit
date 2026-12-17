@@ -11,6 +11,8 @@ let package = Package(
         .library(name: "GBALauncherKit", targets: ["GBALauncherKit"]),
     ],
     dependencies: [
+        // Which controller is connected, and a choice kept for each model. Local until ControllerKit 0.3.0 is out.
+        .package(path: "../ControllerKit"),
         // Profile names and files, save backups, temporary ROMs, problem reports, game logs and .ini files, shared by
         // my game launchers. 0.4.0 brings GameLog, IniFile and the stricter TemporaryROM cleanup: tag it first.
         .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.6.1"),
@@ -21,13 +23,15 @@ let package = Package(
         .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.1.0"),
     ],
     targets: [
-        .target(name: "GBALauncherKit", dependencies: [.product(name: "LauncherKit", package: "LauncherKit"),
+        .target(name: "GBALauncherKit", dependencies: [.product(name: "ControllerKit", package: "ControllerKit"),
+                                                       .product(name: "LauncherKit", package: "LauncherKit"),
                                                        .product(name: "LogKit", package: "LogKit"),
                                                        .product(name: "ProcessKit", package: "ProcessKit"),
                                                        .product(name: "ArchiveKit", package: "ArchiveKit"),
                                                        .product(name: "DownloadKit", package: "DownloadKit"),
                                                        .product(name: "ShaderKit", package: "ShaderKit")]),
-        .testTarget(name: "GBALauncherKitTests", dependencies: ["GBALauncherKit", .product(name: "ProcessKit", package: "ProcessKit"),
+        .testTarget(name: "GBALauncherKitTests", dependencies: ["GBALauncherKit", .product(name: "ControllerKit", package: "ControllerKit"),
+                                                                .product(name: "ProcessKit", package: "ProcessKit"),
                                                                 .product(name: "DownloadKit", package: "DownloadKit"),
                                                                 .product(name: "LogKit", package: "LogKit"),
                                                                 .product(name: "ShaderKit", package: "ShaderKit")]),

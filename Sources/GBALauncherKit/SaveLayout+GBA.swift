@@ -8,6 +8,6 @@ public extension SaveLayout {
     /// kept for Roll Back and a rebuild in progress.
     static let gba = SaveLayout(
         folder: "saves",
-        settings: ["config.ini", "keybinds.ini"],
+        settings: ["config.ini", "keybinds.ini", "input.ini", "controllers.json"],
         isBackup: { names in names.contains { $0.hasSuffix(".sav") || $0.hasSuffix(".srm") || $0.hasSuffix(".srm.bak") } })
 }

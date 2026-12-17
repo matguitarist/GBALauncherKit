@@ -7,6 +7,8 @@ public enum GameSettingsFiles {
     public static func config(game: URL) -> URL { game.appending(path: "config.ini") }
     public static func keybinds(game: URL) -> URL { game.appending(path: "keybinds.ini") }
     public static func input(game: URL) -> URL { game.appending(path: "input.ini") }
+    /// The launcher's own: each controller's buttons. The game reads only input.ini.
+    public static func controllers(game: URL) -> URL { game.appending(path: "controllers.json") }
     static let launcher = "Launcher"
 }
 
