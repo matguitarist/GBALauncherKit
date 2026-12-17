@@ -25,8 +25,7 @@ public struct PadMappings: Equatable, Sendable {
 
     /// A profile without controllers.json starts from its input.ini, so nobody's buttons change.
     public static func read(game: URL) -> PadMappings {
-        guard let data = try? Data(contentsOf: GameSettingsFiles.controllers(game: game)),
-              let store = try? JSONDecoder().decode(PerController<[String: String]>.self, from: data)
+        guard let store = PerController<[String: String]>.load(from: GameSettingsFiles.controllers(game: game))
         else { return PadMappings(shared: .read(game: game)) }
         var mappings = PadMappings()
         mappings.store = store
@@ -36,9 +35,7 @@ public struct PadMappings: Equatable, Sendable {
     /// Saves every mapping, and gives the game the one for `controller`, or for the last one used without one.
     public mutating func write(game: URL, controller: ConnectedController?) throws {
         store.use(controller)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(store).write(to: GameSettingsFiles.controllers(game: game), options: .atomic)
+        try store.save(to: GameSettingsFiles.controllers(game: game))
         var mapping = PadMapping()
         for (key, source) in store.lastUsedValue { if let button = GBAButton(rawValue: key) { mapping.sources[button] = source } }
         try mapping.write(game: game)
