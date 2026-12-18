@@ -1,6 +1,7 @@
 import Foundation
 import ProcessKit
 import Testing
+import ControllerKit
 @testable import GBALauncherKit
 
 /// S-005. Made-up ROM bytes; the real one is never written by a test.
@@ -90,5 +91,13 @@ import Testing
         try FileManager.default.createDirectory(at: root.appending(path: "rom-hacks"), withIntermediateDirectories: true)
         GameLaunch.removeLeftoverROMs(in: root)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["rom-hacks"])
+    }
+
+    @Test func theGameSeesOnlyTheControllerInUse() {
+        let xbox = ConnectedController(name: "Xbox Wireless Controller",
+                                       hardware: ControllerHardware(vendorID: 0x045e, productID: 0x0b13, productName: "Xbox Wireless Controller"))
+        #expect(GameLaunch.controllerEnvironment(xbox) == ["SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT": "0x045e/0x0b13"])
+        #expect(GameLaunch.controllerEnvironment(ConnectedController(name: "Some Pad")).isEmpty)
+        #expect(GameLaunch.controllerEnvironment(nil).isEmpty)
     }
 }

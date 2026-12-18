@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         // Which controller is connected, and a choice kept for each model, shared by my apps.
-        .package(url: "https://github.com/matguitarist/ControllerKit", from: "0.3.0"),
+        .package(url: "https://github.com/matguitarist/ControllerKit", from: "0.7.0"),
         // Profile names and files, save backups, temporary ROMs, problem reports, game logs and .ini files, shared by
         // my game launchers. 0.4.0 brings GameLog, IniFile and the stricter TemporaryROM cleanup: tag it first.
         .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.6.1"),

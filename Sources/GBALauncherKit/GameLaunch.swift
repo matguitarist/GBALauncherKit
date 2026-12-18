@@ -1,4 +1,5 @@
 import Foundation
+import ControllerKit
 import LauncherKit
 
 /// How a launcher starts its gbarecomp port (S-005).
@@ -7,6 +8,14 @@ public enum GameLaunch {
     /// launcher. `--bios-hle` runs gbarecomp's BIOS stand-in, so no BIOS file is needed (research [V]).
     public static func arguments(rom: URL, save: URL, extra: [String] = []) -> [String] {
         ["--rom", rom.path, "--bios-hle", "--save", save.path, "--no-launcher"] + extra
+    }
+
+    /// Has the game see only `controller`, the one in use. The game plays with SDL's first controller, and SDL
+    /// numbers them in no set order, so with two connected it could take the other one. Empty without a
+    /// controller, or one whose hardware macOS doesn't list; two of the same model both stay.
+    public static func controllerEnvironment(_ controller: ConnectedController?) -> [String: String] {
+        guard let hardware = controller?.hardware else { return [:] }
+        return ControllerHardware.sdlEnvironment(only: [hardware])
     }
 
     /// The game reads only a plain .gba on disk. A plain file is passed where it is. One in a .zip or
