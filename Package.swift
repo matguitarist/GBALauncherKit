@@ -21,6 +21,7 @@ let package = Package(
         .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.3.2"),
         .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.4.0"),
         .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.2.1"),
+        .package(url: "https://github.com/matguitarist/PictureKit", from: "0.4.0"),
     ],
     targets: [
         .target(name: "GBALauncherKit", dependencies: [.product(name: "ControllerKit", package: "ControllerKit"),
@@ -29,7 +30,8 @@ let package = Package(
                                                        .product(name: "ProcessKit", package: "ProcessKit"),
                                                        .product(name: "ArchiveKit", package: "ArchiveKit"),
                                                        .product(name: "DownloadKit", package: "DownloadKit"),
-                                                       .product(name: "ShaderKit", package: "ShaderKit")]),
+                                                       .product(name: "ShaderKit", package: "ShaderKit"),
+                                                       .product(name: "PictureKit", package: "PictureKit")]),
         .testTarget(name: "GBALauncherKitTests", dependencies: ["GBALauncherKit", .product(name: "ControllerKit", package: "ControllerKit"),
                                                                 .product(name: "ProcessKit", package: "ProcessKit"),
                                                                 .product(name: "DownloadKit", package: "DownloadKit"),
