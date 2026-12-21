@@ -20,7 +20,7 @@ let package = Package(
         .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.2.1"),
         .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.3.2"),
         .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.4.0"),
-        .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.1.0"),
+        .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.2.1"),
     ],
     targets: [
         .target(name: "GBALauncherKit", dependencies: [.product(name: "ControllerKit", package: "ControllerKit"),
