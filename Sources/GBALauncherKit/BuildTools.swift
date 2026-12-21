@@ -1,3 +1,4 @@
+import ArchiveKit
 import CryptoKit
 import DownloadKit
 import Foundation
@@ -145,15 +146,20 @@ public enum BuildTools {
         }
         let partial = folder.appending(path: tool.folderName + ".partial", directoryHint: .isDirectory)
         try? fm.removeItem(at: partial)
-        try fm.createDirectory(at: partial, withIntermediateDirectories: true)
-        // macOS's tar (bsdtar) reads .tar.gz and .zip alike.
-        let unpacked = try await Shell.run("/usr/bin/tar", ["-xf", archive.path, "-C", partial.path],
-                                           options: Shell.Options(stderr: .merged, timeout: .seconds(300), cancel: cancel))
-        if unpacked.cancelled || cancel?.isCancelled == true {
+        do {
+            if Zip.isZip(archive) {
+                try await Zip.unpack(archive, into: partial, replacing: true, replaced: .delete, cancel: cancel)
+            } else {
+                try await AnyArchive.unpack(archive, into: partial, replacing: true, replaced: .delete, cancel: cancel)
+            }
+        } catch is CancellationError {
             try? fm.removeItem(at: partial)
             throw CancellationError()
+        } catch {
+            try? fm.removeItem(at: partial)
+            throw GameBuilder.Failure.damagedTool(tool.folderName)
         }
-        guard unpacked.succeeded, fm.isExecutableFile(atPath: partial.appending(path: tool.executable).path) else {
+        guard fm.isExecutableFile(atPath: partial.appending(path: tool.executable).path) else {
             try? fm.removeItem(at: partial)
             throw GameBuilder.Failure.damagedTool(tool.folderName)
         }
