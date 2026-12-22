@@ -28,7 +28,18 @@ their recipes and patches; the kit does the rest:
 - **GameBuilder**: `jobs` defaults to every active core but two, at least two.
 - A build cancelled with its `Shell.CancelFlag` throws `CancellationError` at every step, the tools' download included.
 
-Used by [Metroid Advance Launcher Plus](https://github.com/matguitarist/MetroidAdvanceLauncherPlus).
+Used by [Metroid Advance Launcher Plus](https://github.com/matguitarist/MetroidAdvanceLauncherPlus) and
+[Minish Cap Launcher Plus](https://github.com/matguitarist/MinishCapLauncherPlus).
+
+## Add it to a launcher
+
+SwiftPM (`Package.swift`):
+
+```swift
+.package(url: "https://github.com/matguitarist/GBALauncherKit", from: "0.6.3"),
+// in the launcher target:
+.product(name: "GBALauncherKit", package: "GBALauncherKit"),
+```
 
 ## Rules it keeps
 
@@ -45,19 +56,17 @@ Each fix and the rule it teaches: [docs/FIXLOG.md](docs/FIXLOG.md).
 `swift test`. The fixtures are two games' public data (names, hashes), never a ROM. `GBA_LIVE=1 swift test --filter
 LiveToolsTests` also downloads the real build tools (`FUSION_LIVE=1` still works).
 
-## Working with an unreleased LauncherKit
+## Working with a local LauncherKit
 
-GBALauncherKit needs LauncherKit 0.4.0. Before that tag exists, build against the local copy without committing
-anything: `.swiftpm/` and `Packages/` are git-ignored.
+To test against an unreleased local checkout of LauncherKit without committing anything (`.swiftpm/` and `Packages/` are git-ignored):
 
 ```sh
-# .swiftpm/configuration/mirrors.json maps https://github.com/matguitarist/LauncherKit to ~/Developer/LauncherKit
-swift package edit LauncherKit --path ~/Developer/LauncherKit   # the local checkout, not its last tag
+swift package edit LauncherKit --path ../LauncherKit
 swift build && swift test
 swift package unedit LauncherKit
 ```
 
-Release LauncherKit (tag it) before GBALauncherKit.
+Release and tag LauncherKit before tagging GBALauncherKit.
 
 ## License
 
