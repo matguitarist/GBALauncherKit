@@ -12,16 +12,16 @@ let package = Package(
     ],
     dependencies: [
         // Which controller is connected, and a choice kept for each model, shared by my apps.
-        .package(url: "https://github.com/matguitarist/ControllerKit", from: "0.8.0"),
+        .package(url: "https://github.com/matguitarist/ControllerKit", from: "0.9.0"),
         // Profile names and files, save backups, temporary ROMs, problem reports, game logs and .ini files, shared by
         // my game launchers.
-        .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.9.4"),
-        .package(url: "https://github.com/matguitarist/LogKit", from: "0.7.0"),
-        .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.4.0"),
-        .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.3.2"),
-        .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.4.0"),
-        .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.3.0"),
-        .package(url: "https://github.com/matguitarist/PictureKit", from: "0.4.0"),
+        .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.10.0"),
+        .package(url: "https://github.com/matguitarist/LogKit", from: "0.8.0"),
+        .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.5.0"),
+        .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.4.0"),
+        .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.5.0"),
+        .package(url: "https://github.com/matguitarist/ShaderKit", from: "0.4.0"),
+        .package(url: "https://github.com/matguitarist/PictureKit", from: "0.5.0"),
     ],
     targets: [
         .target(name: "GBALauncherKit", dependencies: [.product(name: "ControllerKit", package: "ControllerKit"),
