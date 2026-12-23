@@ -36,7 +36,7 @@ Used by [Metroid Advance Launcher Plus](https://github.com/matguitarist/MetroidA
 SwiftPM (`Package.swift`):
 
 ```swift
-.package(url: "https://github.com/matguitarist/GBALauncherKit", from: "0.6.3"),
+.package(url: "https://github.com/matguitarist/GBALauncherKit", from: "0.7.0"),
 // in the launcher target:
 .product(name: "GBALauncherKit", package: "GBALauncherKit"),
 ```
