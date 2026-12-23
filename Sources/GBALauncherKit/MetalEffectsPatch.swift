@@ -1,3 +1,4 @@
+import DownloadKit
 import Foundation
 
 extension BuildRecipe {
@@ -52,7 +53,7 @@ index ea6455e..9b45f7e 100644
      Uint32        texture_format = SDL_PIXELFORMAT_RGB24;
      std::vector<uint32_t> packed_upload;
      std::vector<uint8_t> presentation_upload;
-@@ -2524,6 +2532,10 @@ void HostWindow::close() {
+@@ -2524,6 +2532,11 @@ void HostWindow::close() {
      if (g_haptic_window == this) g_haptic_window = nullptr;
  #if defined(GBARECOMP_RUNTIME_UI)
      runtime_imgui_shutdown(b);
@@ -60,6 +61,7 @@ index ea6455e..9b45f7e 100644
 +#if defined(GBARECOMP_METAL_EFFECTS)
 +    metal_effect_destroy(b->metal_effect);
 +    b->metal_effect = nullptr;
++    b->metal_effect_renderer = nullptr;
  #endif
      rp_sdl2_reset_sharp(b->presentation);
      b->hd_gpu.reset();
@@ -157,7 +159,7 @@ new file mode 100644
 index 0000000..71105f0
 --- /dev/null
 +++ b/gbarecomp/src/runtime/metal_effect.mm
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,171 @@
 +// metal_effect.mm — see metal_effect.h. Written by GBALauncherKit (MIT).
 +#import <Foundation/Foundation.h>
 +#import <Metal/Metal.h>
@@ -282,9 +284,11 @@ index 0000000..71105f0
 +                texture2DDescriptorWithPixelFormat:texture_format width:NSUInteger(width)
 +                                            height:NSUInteger(height) mipmapped:NO];
 +            d.usage = MTLTextureUsageShaderRead;
-+            d.storageMode = MTLStorageModeShared;
-+            for (auto& t : e->textures) t = [e->device newTextureWithDescriptor:d];
-+            if (!e->textures[0]) return false;
++            d.storageMode = [e->device hasUnifiedMemory] ? MTLStorageModeShared : MTLStorageModeManaged;
++            for (auto& t : e->textures) {
++                t = [e->device newTextureWithDescriptor:d];
++                if (!t) return false;
++            }
 +            e->texture_w = width;
 +            e->texture_h = height;
 +            e->texture_format = texture_format;
@@ -332,6 +336,8 @@ index 0000000..71105f0
 
     /// Builds from recipes before 2026.12.02.3 have no picture effects.
     public static func hasMetalEffects(version: String) -> Bool {
-        !["2026.12.02", "2026.12.02.2"].contains(version)
+        guard !version.isEmpty else { return false }
+        if version.hasPrefix("upstream-") { return true }
+        return ReleaseVersion.compare(version, "2026.12.02.3") != .orderedAscending
     }
 }

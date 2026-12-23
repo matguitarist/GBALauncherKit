@@ -57,7 +57,7 @@ public struct Game: Hashable, Codable, Sendable, Identifiable {
 
     /// The game a cartridge header's code belongs to, in any region.
     public static func with(gameCode code: String, in games: [Game]) -> Game? {
-        games.first { code.count == 4 && code.hasPrefix($0.gameCode.prefix(3)) }
+        games.first { $0.gameCode.count >= 3 && code.count == 4 && code.hasPrefix($0.gameCode.prefix(3)) }
     }
 
     /// True for a file of the right size and hash. The hash is compared without regard to case.

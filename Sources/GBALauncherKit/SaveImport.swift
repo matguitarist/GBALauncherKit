@@ -12,16 +12,23 @@ public enum SaveImport {
         case wrongSize(Int)
     }
 
-    /// The save's bytes, when it's `size` bytes. Prefer `read(_:for:)`, which takes the game's own size.
-    public static func read(_ url: URL, size: Int = SaveImport.size) throws(Problem) -> Data {
+    /// Optional 16-byte RTC footer appended by mGBA/VBA-M to flash/SRAM saves.
+    public static let rtcTrailerBytes = 16
+
+    /// The save's bytes, when it's `size` bytes (or `size + 16` when `trimmingRTCTrailer` is true).
+    /// Prefer `read(_:for:)`, which takes the game's own size.
+    public static func read(_ url: URL, size: Int = SaveImport.size, trimmingRTCTrailer: Bool = false) throws(Problem) -> Data {
         guard let data = try? Data(contentsOf: url) else { throw .unreadable }
-        guard data.count == size else { throw .wrongSize(data.count) }
-        return data
+        if data.count == size { return data }
+        if trimmingRTCTrailer, data.count == size + rtcTrailerBytes {
+            return data.prefix(size)
+        }
+        throw .wrongSize(data.count)
     }
 
     /// The save's bytes, when it's `game`'s save size (`Game.saveSize`: 32 KiB of SRAM, 64 or 128 KiB of flash…).
-    public static func read(_ url: URL, for game: Game) throws(Problem) -> Data {
-        try read(url, size: game.saveSize)
+    public static func read(_ url: URL, for game: Game, trimmingRTCTrailer: Bool = false) throws(Problem) -> Data {
+        try read(url, size: game.saveSize, trimmingRTCTrailer: trimmingRTCTrailer)
     }
 
     /// Writes the save over the profile's, atomically. Back the old one up first (SaveBackup).
@@ -44,17 +51,22 @@ public enum SaveImport {
         ].map { home.appending(path: $0, directoryHint: .isDirectory) }
         let names = GameArt.names(for: game, romFile: rom?.lastPathComponent)
         let fm = FileManager.default
-        var found: [URL] = []
+        var found: [(url: URL, modified: Date)] = []
+        var seen = Set<URL>()
         for folder in folders {
             for name in names {
                 for ext in ["srm", "sav"] {
                     let file = folder.appending(path: "\(name).\(ext)")
-                    let size = (try? fm.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue
-                    if size == game.saveSize, !found.contains(file) { found.append(file) }
+                    guard !seen.contains(file),
+                          let attrs = try? fm.attributesOfItem(atPath: file.path),
+                          let size = (attrs[.size] as? NSNumber)?.intValue,
+                          size == game.saveSize else { continue }
+                    seen.insert(file)
+                    let modified = (attrs[.modificationDate] as? Date) ?? .distantPast
+                    found.append((file, modified))
                 }
             }
         }
-        func modified(_ url: URL) -> Date { (try? fm.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .distantPast }
-        return found.sorted { modified($0) > modified($1) }
+        return found.sorted { $0.modified > $1.modified }.map(\.url)
     }
 }

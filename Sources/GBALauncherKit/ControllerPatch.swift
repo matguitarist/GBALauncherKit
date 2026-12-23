@@ -1,3 +1,4 @@
+import DownloadKit
 import Foundation
 
 extension BuildRecipe {
@@ -71,6 +72,8 @@ new file mode 100644
 
     /// Builds from recipes before 2026.12.02.2 have the controller's buttons fixed.
     public static func hasControllerMapping(version: String) -> Bool {
-        !["2026.12.02"].contains(version)
+        guard !version.isEmpty else { return false }
+        if version.hasPrefix("upstream-") { return true }
+        return ReleaseVersion.compare(version, "2026.12.02.2") != .orderedAscending
     }
 }

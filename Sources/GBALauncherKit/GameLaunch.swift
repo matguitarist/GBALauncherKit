@@ -37,16 +37,20 @@ public enum GameLaunch {
     /// that no longer has it, plain or in an archive, throws `.changed`. `root` must be a folder only for these
     /// copies (such as "<data>/RunROM"): `removeLeftoverROMs` cleans it.
     public static func prepareROM(_ rom: ROMCheck.ROM, root: URL) async throws(ROMProblem) -> ROMFile {
+        let expectedHash = rom.sha1.lowercased()
         let fm = FileManager.default
         guard fm.fileExists(atPath: rom.url.path) else { throw .missing }
         if rom.kind == .file {
             // Checked again like one in an archive: the file may have been replaced since.
-            guard let bytes = try? Data(contentsOf: rom.url, options: .mappedIfSafe) else { throw .missing }
-            guard ROMCheck.sha1(bytes) == rom.sha1 else { throw .changed }
-            return .inPlace(rom.url)
+            let task: Task<Result<ROMFile, ROMProblem>, Never> = Task.detached(priority: .userInitiated) {
+                guard let bytes = try? Data(contentsOf: rom.url, options: .mappedIfSafe) else { return .failure(.missing) }
+                guard ROMCheck.sha1(bytes) == expectedHash else { return .failure(.changed) }
+                return .success(.inPlace(rom.url))
+            }
+            return try await task.value.get()
         }
         guard let bytes = try? await ROMCheck.read(rom.member, in: rom.url, kind: rom.kind) else { throw .missing }
-        guard ROMCheck.sha1(bytes) == rom.sha1 else { throw .changed }
+        guard ROMCheck.sha1(bytes) == expectedHash else { throw .changed }
 
         do {
             return try TemporaryROM.write(bytes, name: rom.game.fileName, root: root)

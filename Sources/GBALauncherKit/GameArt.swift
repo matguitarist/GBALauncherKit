@@ -74,11 +74,19 @@ public struct GameArt: Equatable, Sendable {
         let fm = FileManager.default
         for folder in folders {
             let dir = root.appending(path: folder, directoryHint: .isDirectory)
-            guard fm.fileExists(atPath: dir.path) else { continue }
+            guard let items = try? fm.contentsOfDirectory(atPath: dir.path), !items.isEmpty else { continue }
+            var byLower: [String: String] = [:]
+            byLower.reserveCapacity(items.count)
+            for item in items {
+                let lower = item.lowercased()
+                if byLower[lower] == nil { byLower[lower] = item }
+            }
             for name in names {
                 for ext in extensions {
-                    let file = dir.appending(path: "\(name).\(ext)")
-                    if fm.fileExists(atPath: file.path) { return file }
+                    let wanted = "\(name).\(ext)"
+                    if let exact = items.contains(wanted) ? wanted : byLower[wanted.lowercased()] {
+                        return dir.appending(path: exact)
+                    }
                 }
             }
         }

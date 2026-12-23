@@ -51,9 +51,17 @@ public enum GameReport {
     /// Zips `files` with `about` as about.txt into `folder`, named "<port> report <date>.zip", off the caller's
     /// actor: zip runs while the app's window stays live. A ROM among `files` is left out.
     /// (Named apart from `makeZip` so callers of that one in async code keep compiling.)
-    @concurrent
     public static func zipReport(files: [URL], about: String, in folder: URL, port: String, date: Date = .now) async throws(Failure) -> URL {
-        try await report.makeZip(files: files, about: about, in: folder, game: port, date: date)
+        let task: Task<Result<URL, Failure>, Never> = Task.detached(priority: .userInitiated) {
+            do {
+                return .success(try await report.makeZip(files: files, about: about, in: folder, game: port, date: date))
+            } catch let failure as Failure {
+                return .failure(failure)
+            } catch {
+                return .failure(.zipFailed)
+            }
+        }
+        return try await task.value.get()
     }
 
     /// `zipReport` waiting on the calling thread. On the main actor it holds the app while zip runs: prefer

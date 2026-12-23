@@ -67,8 +67,16 @@ public struct DisplaySettings: Equatable, Sendable {
         func flag(_ key: String) -> Bool? { int(key).map { $0 != 0 } }
         if let value = int("fullscreen") { window = value == 0 ? .window : .fullscreen }
         if let value = int("scale") { scale = min(max(value, Self.scaleRange.lowerBound), Self.scaleRange.upperBound) }
-        if let sharp = flag("sharp_filter"), let linear = flag("linear_filter") {
-            filter = sharp ? .sharp : linear ? .smooth : .nearest
+        let sharp = flag("sharp_filter")
+        let linear = flag("linear_filter")
+        if sharp != nil || linear != nil {
+            if sharp == true {
+                filter = .sharp
+            } else if linear == true {
+                filter = .smooth
+            } else {
+                filter = .nearest
+            }
         }
         if let value = flag("integer_scale") { integerScale = value }
         if let value = flag("scanlines") { scanlines = value }
@@ -139,19 +147,24 @@ public struct SoundSettings: Equatable, Sendable {
 
     public init(config: IniFile, switches options: [GameSwitch] = []) {
         volume = config.value("volume", in: GameSettingsFiles.launcher).flatMap { Int($0) }.map(Self.clamp) ?? 100
-        enhanced = config.value("enhanced", in: "Audio").map { $0 != "0" } ?? false
+        enhanced = config.value("enhanced", in: "Audio").flatMap { Int($0) }.map { $0 != 0 } ?? false
         for option in options { switches[option] = config.value(option.key, in: GameSettingsFiles.launcher) == "1" }
     }
 
     public func apply(config: inout IniFile) {
         config.set("volume", to: String(Self.clamp(volume)), in: GameSettingsFiles.launcher)
         config.set("enhanced", to: enhanced ? "1" : "0", in: "Audio")
-        for (option, on) in switches { config.set(option.key, to: on ? "1" : "0", in: GameSettingsFiles.launcher) }
+        for (option, on) in switches.sorted(by: { $0.key.key < $1.key.key }) {
+            config.set(option.key, to: on ? "1" : "0", in: GameSettingsFiles.launcher)
+        }
     }
 
     /// The switches that are on, as the variables the game reads; empty when all are off.
     public var environment: [String: String] {
-        Dictionary(uniqueKeysWithValues: switches.filter(\.value).map { ($0.key.variable, "1") })
+        Dictionary(
+            switches.filter(\.value).sorted(by: { $0.key.key < $1.key.key }).map { ($0.key.variable, "1") },
+            uniquingKeysWith: { _, latest in latest }
+        )
     }
 
     public var arguments: [String] { ["--volume", String(Self.clamp(volume))] }

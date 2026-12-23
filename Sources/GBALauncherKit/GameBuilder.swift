@@ -1,6 +1,5 @@
 import Foundation
 import ProcessKit
-import Synchronization
 
 /// Builds a game's port (`recipe.game`) from the player's ROM on this Mac (S-003): fetches the recipe's sources,
 /// applies our patches, generates the game's code from the ROM with gbarecomp's `gba_recompile`, and
@@ -75,18 +74,23 @@ public struct GameBuilder: Sendable {
     public var recipe: BuildRecipe
     public var work: URL
     public var tools: Toolchain
+    /// Optional shared cache folder for `gba_recompile` so multiple games or upstream builds reuse the generator.
+    public var sharedGeneratorBuild: URL?
     /// Compile jobs; by default every active core but two (at least two), so the Mac stays usable while it builds.
     public var jobs: Int
 
-    public init(recipe: BuildRecipe, work: URL, tools: Toolchain, jobs: Int = max(2, ProcessInfo.processInfo.activeProcessorCount - 2)) {
+    public init(recipe: BuildRecipe, work: URL, tools: Toolchain,
+                sharedGeneratorBuild: URL? = nil,
+                jobs: Int = max(2, ProcessInfo.processInfo.activeProcessorCount - 2)) {
         self.recipe = recipe
         self.work = work
         self.tools = tools
+        self.sharedGeneratorBuild = sharedGeneratorBuild
         self.jobs = jobs
     }
 
     public var source: URL { work.appending(path: "source", directoryHint: .isDirectory) }
-    var generatorBuild: URL { work.appending(path: "generator", directoryHint: .isDirectory) }
+    var generatorBuild: URL { sharedGeneratorBuild ?? work.appending(path: "generator", directoryHint: .isDirectory) }
     public var gameBuild: URL { work.appending(path: "game", directoryHint: .isDirectory) }
     /// An empty folder for gbarecomp's generated BIOS code: with BIOS HLE there is none.
     var emptyBIOS: URL { work.appending(path: "no-bios", directoryHint: .isDirectory) }
@@ -113,7 +117,7 @@ public struct GameBuilder: Sendable {
         guard !work.path.contains(" ") else { throw Failure.pathWithSpace(work.path) }
         progress.step(.sources)
         try await fetchSources(cancel: cancel, log: progress.line)
-        try await applyPatches(log: progress.line)
+        try await applyPatches(cancel: cancel, log: progress.line)
 
         // Zero Mission's CMake reads the ROM from the title's folder: a link, never a copy, gone after the build.
         let romLink = source.appending(path: recipe.game.fileName)
@@ -153,7 +157,12 @@ public struct GameBuilder: Sendable {
                          log: @escaping @Sendable (String) -> Void) async throws {
         let fm = FileManager.default
         if fm.fileExists(atPath: folder.appending(path: ".git").path),
-           (try? await git(["rev-parse", "HEAD"], in: folder))?.text.trimmingCharacters(in: .whitespacesAndNewlines) == item.commit {
+           (try? await git(["rev-parse", "HEAD"], in: folder, cancel: cancel))?.text.trimmingCharacters(in: .whitespacesAndNewlines) == item.commit {
+            // Reset tracked edits so a rebuild never wedges on half-applied patches or dirty files.
+            _ = try? await git(["reset", "--hard", "-q", "HEAD"], in: folder, cancel: cancel)
+            if !keepsFiles {
+                _ = try? await git(["clean", "-fdq"], in: folder, cancel: cancel)
+            }
             return
         }
         log("Fetching \(item.name) at \(item.commit.prefix(10))")
@@ -178,17 +187,25 @@ public struct GameBuilder: Sendable {
         guard head == item.commit else { throw Failure.wrongCommit(item.name) }
     }
 
-    /// Our patches, each applied once: one that already applied (it reverses cleanly) is skipped.
     /// Applies the recipe's patches to the checked-out sources; a patch already applied is skipped. Public
     /// so a launcher's tests can check its own patches against a title's files.
-    public func applyPatches(log: @escaping @Sendable (String) -> Void) async throws {
+    public func applyPatches(cancel: Shell.CancelFlag? = nil, log: @escaping @Sendable (String) -> Void) async throws {
+        let fm = FileManager.default
         for patch in recipe.patches {
-            let file = work.appending(path: "\(patch.name).diff")
-            try Data(patch.diff.utf8).write(to: file)
-            if (try? await Self.git(["apply", "--reverse", "--check", file.path], in: source)) != nil { continue }
+            if cancel?.isCancelled == true || Task.isCancelled { throw CancellationError() }
+            let safeName = patch.name.map { ch -> Character in
+                (ch.isASCII && (ch.isLetter || ch.isNumber || ch == "-" || ch == "_")) ? ch : "_"
+            }
+            let file = work.appending(path: ".\(String(safeName))-\(UUID().uuidString).diff")
+            defer { try? fm.removeItem(at: file) }
+            let diffText = patch.diff.hasSuffix("\n") ? patch.diff : patch.diff + "\n"
+            try Data(diffText.utf8).write(to: file)
+            if (try? await Self.git(["apply", "--reverse", "--check", file.path], in: source, cancel: cancel)) != nil { continue }
             do {
-                try await Self.git(["apply", file.path], in: source)
+                try await Self.git(["apply", file.path], in: source, cancel: cancel)
                 log("Applied \(patch.name)")
+            } catch _ where cancel?.isCancelled == true || Task.isCancelled {
+                throw CancellationError()
             } catch {
                 throw Failure.patch(patch.name)
             }
@@ -256,7 +273,7 @@ public struct GameBuilder: Sendable {
         })
         let runtime = gameBuild.appending(path: Self.sdl2Runtime)
         try? FileManager.default.removeItem(at: runtime)
-        try FileManager.default.copyItem(at: tools.sdl2Runtime, to: runtime)
+        try FileManager.default.copyItem(at: tools.sdl2Runtime.resolvingSymlinksInPath(), to: runtime)
     }
 
     /// The libraries a game executable loads, from `otool -L`'s output, that aren't macOS's or next to it.
@@ -318,20 +335,21 @@ public struct GameBuilder: Sendable {
     }
 
     /// The last lines a tool printed, kept for the failure message.
-    final class TailLines: Sendable {
-        private let state = Mutex<[String]>([])
+    final class TailLines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [String] = []
         let keep: Int
 
         init(keep: Int) { self.keep = keep }
 
         func add(_ line: String) {
-            state.withLock { lines in
-                lines.append(line)
-                if lines.count > keep { lines.removeFirst(lines.count - keep) }
+            lock.withLock {
+                storage.append(line)
+                if storage.count > keep { storage.removeFirst(storage.count - keep) }
             }
         }
 
-        var lines: [String] { state.withLock { $0 } }
+        var lines: [String] { lock.withLock { storage } }
     }
 
     /// Removes what was generated from the ROM (`recipe.generatedFolder`) and the game's build files once the

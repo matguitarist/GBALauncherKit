@@ -127,15 +127,24 @@ public enum ProfileBuilder {
             }
             try info.write(to: profile)
         } catch {
-            // Put the old game back as it was.
+            // Put the old game back as it was, and remove any newly introduced files that weren't in old/.
+            var allRestored = true
             for name in swapped {
                 let current = game.appending(path: name), previous = old.appending(path: name)
                 if fm.fileExists(atPath: previous.path) {
                     try? fm.removeItem(at: current)
-                    try? fm.moveItem(at: previous, to: current)
+                    do {
+                        try fm.moveItem(at: previous, to: current)
+                    } catch {
+                        allRestored = false
+                    }
+                } else {
+                    try? fm.removeItem(at: current)
                 }
             }
-            try? fm.removeItem(at: old)
+            if allRestored {
+                try? fm.removeItem(at: old)
+            }
             throw .copyFailed("\(error)")
         }
         try? fm.removeItem(at: old)

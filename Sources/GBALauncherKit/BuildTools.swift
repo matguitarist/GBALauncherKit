@@ -74,7 +74,7 @@ extension BuildRecipe {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let data = (try? encoder.encode(libraries)) ?? Data()
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined().prefix(12).description
+        return String(SHA256Hex.of(data).prefix(12))
     }
 }
 
@@ -88,10 +88,19 @@ public enum BuildTools {
     /// The oldest macOS the game and its libraries are built for.
     public static let deploymentTarget = "14.0"
 
-    /// CMake settings every build gets: Ninja, Release, Apple silicon, and never a library from Homebrew.
-    static func commonCMake(ninja: URL) -> [String] {
+    /// The running Mac's native architecture (`arm64` or `x86_64`).
+    public static var hostArchitecture: String {
+        #if arch(arm64)
+        return "arm64"
+        #else
+        return "x86_64"
+        #endif
+    }
+
+    /// CMake settings every build gets: Ninja, Release, native host architecture, and never a library from Homebrew.
+    static func commonCMake(ninja: URL, architecture: String = hostArchitecture) -> [String] {
         ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_MAKE_PROGRAM=\(ninja.path)",
-         "-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=\(deploymentTarget)",
+         "-DCMAKE_OSX_ARCHITECTURES=\(architecture)", "-DCMAKE_OSX_DEPLOYMENT_TARGET=\(deploymentTarget)",
          "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local"]
     }
 
@@ -125,7 +134,10 @@ public enum BuildTools {
         }
         if cancel?.isCancelled == true { throw CancellationError() }
         log("Downloading \(tool.folderName)")
-        let archive = folder.appending(path: "downloads/\(tool.url.lastPathComponent)")
+        let runID = UUID().uuidString
+        let downloads = folder.appending(path: "downloads", directoryHint: .isDirectory)
+        try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let archive = downloads.appending(path: "\(runID)-\(tool.url.lastPathComponent)")
         defer { try? fm.removeItem(at: archive) }
         do {
             _ = try await cancellable(cancel) {
@@ -144,8 +156,8 @@ public enum BuildTools {
         } catch {
             throw GameBuilder.Failure.fetch("\(tool.folderName): \(error)")
         }
-        let partial = folder.appending(path: tool.folderName + ".partial", directoryHint: .isDirectory)
-        try? fm.removeItem(at: partial)
+        let partial = folder.appending(path: ".\(tool.folderName).partial-\(runID)", directoryHint: .isDirectory)
+        defer { try? fm.removeItem(at: partial) }
         do {
             if Zip.isZip(archive) {
                 try await Zip.unpack(archive, into: partial, replacing: true, replaced: .delete, cancel: cancel)
@@ -153,17 +165,16 @@ public enum BuildTools {
                 try await AnyArchive.unpack(archive, into: partial, replacing: true, replaced: .delete, cancel: cancel)
             }
         } catch is CancellationError {
-            try? fm.removeItem(at: partial)
             throw CancellationError()
         } catch {
-            try? fm.removeItem(at: partial)
             throw GameBuilder.Failure.damagedTool(tool.folderName)
         }
         guard fm.isExecutableFile(atPath: partial.appending(path: tool.executable).path) else {
-            try? fm.removeItem(at: partial)
             throw GameBuilder.Failure.damagedTool(tool.folderName)
         }
-        try Data(tool.sha256.utf8).write(to: partial.appending(path: ".sha256"))
+        try Data(tool.sha256.lowercased().utf8).write(to: partial.appending(path: ".sha256"))
+        if toolState(tool, in: folder) == .ready { return executable }
+        try? fm.removeItem(at: home)
         try fm.moveItem(at: partial, to: home)
         return executable
     }
@@ -190,9 +201,28 @@ public enum BuildTools {
     public static func toolState(_ tool: BuildRecipe.Tool, in folder: URL) -> ToolState {
         let home = folder.appending(path: tool.folderName, directoryHint: .isDirectory)
         guard FileManager.default.fileExists(atPath: home.path) else { return .missing }
-        let recorded = (try? String(contentsOf: home.appending(path: ".sha256"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard recorded == tool.sha256, FileManager.default.isExecutableFile(atPath: home.appending(path: tool.executable).path) else { return .mismatch }
+        let recorded = (try? String(contentsOf: home.appending(path: ".sha256"), encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard recorded == tool.sha256.lowercased(), FileManager.default.isExecutableFile(atPath: home.appending(path: tool.executable).path) else { return .mismatch }
         return .ready
+    }
+
+    /// Removes stale `libs-*` folders (keeping `keepingLibrariesKey`) and leftover `.partial-*`/`.staging-*` folders.
+    @discardableResult
+    public static func pruneCaches(in folder: URL, keepingLibrariesKey: String? = nil) -> [URL] {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return [] }
+        let keepName = keepingLibrariesKey.map { "libs-\($0)" }
+        var removed: [URL] = []
+        for item in items {
+            let name = item.lastPathComponent
+            let isStaleLibs = name.hasPrefix("libs-") && name != keepName
+            let isStaging = name.hasPrefix(".") && (name.contains(".partial-") || name.contains(".staging-"))
+            guard isStaleLibs || isStaging else { continue }
+            if (try? fm.removeItem(at: item)) != nil { removed.append(item) }
+        }
+        return removed
     }
 
     /// The folder the libraries are installed in, built once per `librariesKey`.
@@ -203,19 +233,21 @@ public enum BuildTools {
         let prefix = folder.appending(path: "libs-\(recipe.librariesKey)", directoryHint: .isDirectory)
         let complete = prefix.appending(path: ".complete")
         if fm.fileExists(atPath: complete.path) { return prefix }
-        // A half-built folder from a cancelled build starts over.
-        try? fm.removeItem(at: prefix)
+        let runID = UUID().uuidString
+        let staging = folder.appending(path: ".libs-\(recipe.librariesKey).staging-\(runID)", directoryHint: .isDirectory)
+        defer { try? fm.removeItem(at: staging) }
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         let sources = folder.appending(path: "src", directoryHint: .isDirectory)
         try fm.createDirectory(at: sources, withIntermediateDirectories: true)
         let environment = ["PATH": path(ninja: ninja)]
         for library in recipe.libraries {
             let name = library.source.name
             let source = sources.appending(path: library.source.path, directoryHint: .isDirectory)
-            let build = sources.appending(path: library.source.path + "-build", directoryHint: .isDirectory)
+            let build = sources.appending(path: ".\(library.source.path)-build-\(runID)", directoryHint: .isDirectory)
+            defer { try? fm.removeItem(at: build) }
             try await GameBuilder.checkout(library.source, into: source, cancel: cancel, log: log)
-            try? fm.removeItem(at: build)
             log("Building \(name)")
-            for arguments in [["-S", source.path, "-B", build.path, "-DCMAKE_INSTALL_PREFIX=\(prefix.path)"] + commonCMake(ninja: ninja) + library.options,
+            for arguments in [["-S", source.path, "-B", build.path, "-DCMAKE_INSTALL_PREFIX=\(staging.path)"] + commonCMake(ninja: ninja) + library.options,
                               ["--build", build.path],
                               ["--install", build.path]] {
                 let tail = GameBuilder.TailLines(keep: 6)
@@ -225,9 +257,11 @@ public enum BuildTools {
                 if output.cancelled || cancel?.isCancelled == true { throw CancellationError() }
                 guard output.succeeded else { throw GameBuilder.Failure.library(name, tail.lines.joined(separator: "\n")) }
             }
-            try? fm.removeItem(at: build)
         }
-        try Data(recipe.librariesKey.utf8).write(to: complete)
+        try Data(recipe.librariesKey.utf8).write(to: staging.appending(path: ".complete"))
+        if fm.fileExists(atPath: complete.path) { return prefix }
+        try? fm.removeItem(at: prefix)
+        try fm.moveItem(at: staging, to: prefix)
         return prefix
     }
 }

@@ -23,7 +23,7 @@ public enum ROMCheck {
             self.game = game
             self.kind = kind
             self.member = member
-            self.sha1 = sha1
+            self.sha1 = sha1.lowercased()
         }
     }
 
@@ -62,15 +62,30 @@ public enum ROMCheck {
     public static func check(_ url: URL, games: [Game]) async throws(Problem) -> ROM {
         let ext = url.pathExtension.lowercased()
         if romExtensions.contains(ext) {
-            guard let size = fileSize(url) else { throw .unreadable }
-            guard size <= maxBytes else { throw .wrongSize }
-            guard let data = try? Data(contentsOf: url) else { throw .unreadable }
-            let found = try identify(data, games: games)
-            return ROM(url: url, game: found.game, kind: .file, member: "", sha1: found.sha1)
+            let task: Task<Result<ROM, Problem>, Never> = Task.detached(priority: .userInitiated) {
+                guard let size = fileSize(url) else { return .failure(.unreadable) }
+                guard size <= maxBytes else { return .failure(.wrongSize) }
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return .failure(.unreadable) }
+                do {
+                    let found = try identify(data, games: games)
+                    return .success(ROM(url: url, game: found.game, kind: .file, member: "", sha1: found.sha1))
+                } catch let problem as Problem {
+                    return .failure(problem)
+                } catch {
+                    return .failure(.unreadable)
+                }
+            }
+            return try await task.value.get()
         }
         guard let kind: Kind = ext == "zip" ? .zip : ext == "7z" ? .sevenZip : nil else { throw .notROM }
         let entries: [String]
-        do { entries = kind == .zip ? try Zip.names(url) : try await AnyArchive.names(url) } catch { throw .unreadable }
+        do {
+            entries = kind == .zip
+                ? try await Task.detached(priority: .userInitiated) { try Zip.names(url) }.value
+                : try await AnyArchive.names(url)
+        } catch {
+            throw .unreadable
+        }
         let roms = romMembers(entries)
         guard !roms.isEmpty else { throw .zipWithoutROM }
         guard roms.count == 1 else { throw .zipWithSeveralROMs }
@@ -102,10 +117,14 @@ public enum ROMCheck {
     /// tests pass the hash of a made-up ROM.
     public static func identify(_ data: Data, games: [Game], supported: [Game: String]? = nil)
         throws(Problem) -> (game: Game, sha1: String) {
-        let supported = supported ?? Dictionary(uniqueKeysWithValues: games.map { ($0, $0.sha1) })
+        let supportedMap: [Game: String] = if let supported {
+            supported.mapValues { $0.lowercased() }
+        } else {
+            Dictionary(games.map { ($0, $0.sha1.lowercased()) }, uniquingKeysWith: { first, _ in first })
+        }
         guard data.count >= 0xC0, data.count <= maxBytes else { throw .wrongSize }
         let hash = sha1(data)
-        if let game = games.first(where: { data.count == $0.size && supported[$0] == hash }) { return (game, hash) }
+        if let game = games.first(where: { data.count == $0.size && supportedMap[$0] == hash }) { return (game, hash) }
 
         let header = Header(data)
         guard header.isValid else { throw .notROM }
@@ -116,9 +135,17 @@ public enum ROMCheck {
         throw .otherGame(header.title.isEmpty ? header.gameCode : header.title)
     }
 
+    private static let hexDigits = Array("0123456789abcdef".utf8)
+
     /// The SHA-1 of the bytes, in lowercase hex, as the title's game.toml writes it.
     public static func sha1(_ data: Data) -> String {
-        Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(40)
+        for byte in Insecure.SHA1.hash(data: data) {
+            bytes.append(hexDigits[Int(byte >> 4)])
+            bytes.append(hexDigits[Int(byte & 0x0f)])
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     /// The GBA cartridge header: a 12-byte title at 0xA0, a 4-letter game code at 0xAC, the fixed
